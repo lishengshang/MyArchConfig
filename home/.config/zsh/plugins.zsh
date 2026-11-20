@@ -16,13 +16,13 @@
 # --- 安装 Zinit（自举）---
 ZINIT_HOME="$HOME/.local/share/zinit/zinit.git"
 if [[ ! -f "$ZINIT_HOME/zinit.zsh" ]]; then
-    print -P "%F{33}Installing Zinit...%f"
-    command mkdir -p "$(dirname "$ZINIT_HOME")"
-    git clone https://github.com/zdharma-continuum/zinit.git "$ZINIT_HOME" --depth=1 \
-        && print -P "%F{34}✓ Zinit installed%f" \
-        || print -P "%F{196}✗ Zinit clone failed%f"
+    if ! command mkdir -p "${ZINIT_HOME:h}" ||
+       ! git clone --depth=1 https://github.com/zdharma-continuum/zinit.git "$ZINIT_HOME"; then
+        print -u2 -- 'Zinit 安装失败，本次使用基础 Zsh 配置。'
+        return 0
+    fi
 fi
-source "$ZINIT_HOME/zinit.zsh"
+source "$ZINIT_HOME/zinit.zsh" || return 1
 autoload -Uz _zinit
 (( ${+_comps} )) && _comps[zinit]=_zinit
 
