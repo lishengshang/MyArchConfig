@@ -94,7 +94,7 @@ if $DRY_RUN; then
     for unit in "${units_to_enable[@]}"; do
         echo "[dry-run] systemctl --user enable --now $unit"
     done
-    echo '[dry-run] 部署后会检查 VS Code 本地设置和可用的 Matugen 主题。'
+    echo '[dry-run] 部署后会检查 MIME 默认应用、VS Code 本地设置和可用的 Matugen 主题。'
     exit 0
 fi
 if ! stow "${stow_args[@]}" home; then
@@ -111,6 +111,21 @@ while IFS= read -r -d '' source_dir; do
         break
     fi
 done < <(find "$package" -mindepth 1 -type d -print0)
+
+mime_seed="$package/.config/mimeapps.list"
+mime_file="$HOME/.config/mimeapps.list"
+if [[ -f "$mime_seed" && ! "$HOME/.config" -ef "$package/.config" ]]; then
+    if [[ ! -e "$mime_file" && ! -L "$mime_file" ]]; then
+        cp -n -- "$mime_seed" "$mime_file"
+    elif [[ -L "$mime_file" && "$mime_file" -ef "$mime_seed" ]]; then
+        # 将旧版的仓库链接原地换成同内容的普通文件，供桌面写入。
+        mime_copy=$(mktemp -- "$HOME/.config/.mimeapps.XXXXXXXX")
+        trap 'rm -f -- "$mime_copy"' EXIT
+        cp -- "$mime_file" "$mime_copy"
+        mv -T -- "$mime_copy" "$mime_file"
+        trap - EXIT
+    fi
+fi
 
 code_dir="$HOME/.config/Code/User"
 settings="$code_dir/settings.json"

@@ -17,6 +17,7 @@ credentials
 \.config/zsh/(?:local\.zsh|\.zcompdump.*)
 \.config/fish/fish_variables
 \.config/waypaper/config\.ini
+\.config/mimeapps\.list
 \.config/Code/User/settings\.json
 
 # 应用按当前壁纸生成的文件。模板目录仍由 Stow 部署。

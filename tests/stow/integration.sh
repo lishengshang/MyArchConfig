@@ -79,11 +79,23 @@ absent "$test_home/unit-calls"
 settings="$test_home/.config/Code/User/settings.json"
 absent "$package/.config/Code/User/settings.json"
 [[ ! -L "$settings" ]] && cmp "$settings" "$package/.config/Code/User/settings.base.json" || fail 'VS Code 本地副本'
+mime="$test_home/.config/mimeapps.list"
+[[ ! -L "$mime" ]] && cmp "$mime" "$package/.config/mimeapps.list" || fail 'MIME 初始副本'
+echo 'personal association' > "$mime"
 
 # 现有普通文件、有效外部链接和外部断链属于用户。旧版自己的断链可恢复。
 echo 'personal editor settings' > "$settings"
 run "$setup"
 grep -Fxq 'personal editor settings' "$settings"
+grep -Fxq 'personal association' "$mime"
+mv "$mime" "$fixture/mimeapps.list"
+ln -s "$fixture/mimeapps.list" "$mime"
+run "$setup"
+[[ -L "$mime" && "$mime" -ef "$fixture/mimeapps.list" ]] || fail 'MIME 外部链接'
+ln -sfn "$package/.config/mimeapps.list" "$mime"
+run "$setup"
+[[ ! -L "$mime" ]] && cmp "$mime" "$package/.config/mimeapps.list" || fail 'MIME 旧仓库链接'
+cp -- "$fixture/mimeapps.list" "$mime"
 mv "$settings" "$fixture/settings.json"
 ln -s "$fixture/settings.json" "$settings"
 run "$setup"
@@ -130,4 +142,5 @@ rm -- "$test_home/.config/niri/colors.kdl"
 run "$uninstall" --force --remove-repo > "$fixture/output" 2>&1
 absent "$checkout"
 [[ -f "$settings" ]] || fail '删除仓库时应保留本地设置'
+grep -Fxq 'personal association' "$mime"
 echo 'STOW_PASS: 预演、冲突、重复部署、单元选择、断链和卸载'
