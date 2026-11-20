@@ -155,14 +155,14 @@ fi
 
 for profile in "${profiles[@]}"; do
     [[ "$profile" == niri ]] || continue
-    if command -v nirinit >/dev/null; then
+    if [[ -x "$HOME/.cargo/bin/nirinit" ]]; then
         echo 'nirinit 已安装。'
     elif $dry_run; then
-        echo "[dry-run] cargo install --locked nirinit"
+        echo "[dry-run] cargo install --locked --root $HOME/.cargo nirinit"
     elif command -v cargo >/dev/null; then
-        cargo install --locked nirinit
+        cargo install --locked --root "$HOME/.cargo" nirinit
     else
-        echo '会话恢复需要 nirinit。安装 Cargo 后运行 cargo install --locked nirinit。' >&2
+        echo '会话恢复需要 nirinit。安装 Cargo 后运行 cargo install --locked --root "$HOME/.cargo" nirinit。' >&2
     fi
     break
 done

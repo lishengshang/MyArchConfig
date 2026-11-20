@@ -57,7 +57,7 @@ done
 section "可选功能依赖"
 for command_name in matugen waypaper awww wl-paste wl-copy ddcutil pactl hyprlock \
                    swayidle wl-screenrec grim slurp satty notify-send carapace atuin direnv \
-                   niri-sidebar nirinit niriusd; do
+                   niri-sidebar niriusd "$HOME/.cargo/bin/nirinit" "$HOME/.cargo/bin/niri-clip"; do
     check_command "$command_name" optional
 done
 
