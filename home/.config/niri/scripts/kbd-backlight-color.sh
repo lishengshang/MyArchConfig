@@ -6,14 +6,12 @@ set -l LED_FILE $LED_DIR/multi_intensity
 set -l BRIGHT_FILE $LED_DIR/brightness
 set -l MAX_FILE $LED_DIR/max_brightness
 
-# 非 root 且 multi_intensity 不可写时，通过 sudo 提权重跑自己。
-# 依赖 /etc/sudoers.d/kbd-backlight-color 的 NOPASSWD 条目：
-#   mio ALL=(root) NOPASSWD: /home/mio/.config/niri/scripts/kbd-backlight-color.sh
+# 兼容旧部署的提权方式。新安装应由管理员授予指定 LED 属性写权限。
 if test (id -u) -ne 0
     and not test -w $LED_FILE
     sudo -n (status filename) $argv
     if test $status -ne 0
-        notify-send -u critical "键盘背光" "提权失败：请配置 /etc/sudoers.d/kbd-backlight-color"
+        notify-send -u critical "键盘背光" "无法写入键盘背光，请检查设备权限"
         exit 1
     end
     exit 0
