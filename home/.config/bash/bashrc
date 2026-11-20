@@ -1,25 +1,9 @@
 # shellcheck shell=bash
-# ============================================================================
-# ~/.config/bash/bashrc        — XDG-compliant bash interactive rc
-# ============================================================================
-# 由 /etc/bash.bashrc 末尾的 trampoline 加载（系统级），
-# 因此 $HOME 下不再需要 ~/.bashrc / ~/.bash_profile / ~/.bash_logout。
-#
-# XDG 路径：
-#   配置  $XDG_CONFIG_HOME/bash/     (= ~/.config/bash/)
-#   状态  $XDG_STATE_HOME/bash/      (= ~/.local/state/bash/) — 历史在这
-#
-# 触发条件：交互式 bash（登录或非登录）
-# ============================================================================
-
-# 防止 /etc/bash.bashrc trampoline 和 ~/.bashrc wrapper 重复 source。
-if [[ "${DOTFILES_BASHRC_LOADED:-0}" == 1 ]]; then
+# ~/.bashrc 和系统入口可能在同一进程内先后加载本文件。
+if [[ $- != *i* || ${DOTFILES_BASHRC_PID:-} == "$BASHPID" ]]; then
     return
 fi
-export DOTFILES_BASHRC_LOADED=1
-
-# 仅交互式 shell 继续往下走（被 trampoline source 时也应该保险一下）
-[[ $- != *i* ]] && return
+DOTFILES_BASHRC_PID=$BASHPID
 
 # --- aliases ---
 alias ls='ls --color=auto'
