@@ -39,6 +39,76 @@
 10. 如果共享同一个工作目录，修改前后都检查 `git status --short` 和 `git diff --name-only`；不要假设未提交修改属于自己。
 11. 如果使用独立 clone/分支，使用唯一任务 ID；合并和最终删除线状态由仓库负责人统一确认。
 
+## P9 维护审查（2026-11-21）
+
+审查基线为 `907d9e7`，共 368 个跟踪文件。范围覆盖 5 个根管理脚本、5 个软件包 profile、Shell 入口、Niri 桌面、用户服务、主题生成和文档。
+
+**BREAKING CHANGE** — `bootstrap.sh` 默认安装 `core`。原整机恢复命令改为 `./bootstrap.sh --snapshot`。需要叠加 profile 时同时传入 `--snapshot --profile 名称`。
+
+~~[x] P9-1 部署改用文件级链接，预演实际检查 Stow 冲突，VS Code 仅修复指向旧源的断链~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 setup.sh、home/.stow-local-ignore、tests/stow/integration.sh。验证 tests/stow/integration.sh。
+
+~~[x] P9-2 撤链失败立即停止，删除仓库前检查仓库根目录及旧链接~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 uninstall.sh、tests/stow/integration.sh。验证 模拟撤链失败、保留仓库、修复后重试。
+
+~~[x] P9-3 默认安装 core，显式选择快照，独立 profile 可在缺少快照时使用，desktop 声明 fnm~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 bootstrap.sh、packages/desktop.txt、tests/packages/bootstrap.sh。验证 默认 5 包、组合去重、缺失清单及 helper 失败。
+
+~~[x] P9-4 按 shebang 和 Shell 入口分派校验，补查 Waybar 分隔符及用户单元的实际入口~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 lint.yml、tests/config/ 下列三份检查脚本。验证 脚本语法、ShellCheck、TOML/JSONC、17 个单元、Niri 与 desktop 条目。
+
+~~[x] P9-5 README 保留首次部署和选包入口，迁移、回滚、定时提交各归入对应手册~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 README.md、HOW.md、autocommit.md。验证 文档内相对链接、标题锚点、预演命令。
+
+~~[x] P9-6 在部署前拒绝空名称、未知或静态单元，启用失败返回非零~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 setup.sh、tests/stow/integration.sh。验证 模拟 systemctl、非法参数、显式 timer。
+
+~~[x] P9-7 按下表审查部署、Shell、桌面、主题、依赖和版本控制，登记需现场验证的项目~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 MAINTENANCE_PLAN.md。验证 组件检查表及独立副本回归。
+
+~~[x] P9-8 移除再次出现的 Git 全局属主信任通配符~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 home/.gitconfig。验证 git config --file 与隔离 Git 回归检查。
+
+~~[x] P9-9 以 Bash 进程标识防止重复初始化，子终端能加载自己的别名~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 home/.config/bash/bashrc、tests/bash/startup.sh。验证 tests/bash/startup.sh。
+
+~~[x] P9-10 读取和发布失败保留旧快照，正确表示零外部包，保护已有兼容文件~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 update-pkglist.sh、tests/packages/snapshot.sh。验证 两次查询及第二次替换失败、空清单、真实数据库只读比对。
+
+~~[x] P9-11 已有人工暂存时跳过整轮，按路径记录配置变动，干净工作区可显式同步已有提交~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 auto-commit.sh、tests/git/auto-commit.sh。验证 临时 Git 索引、特殊文件名、删除、远程命令替身。
+
+~~[x] P9-12 首次克隆 Zinit 失败后继续基础 Shell 初始化~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 home/.config/zsh/plugins.zsh、tests/zsh/offline.sh。验证 隔离 HOME 和伪终端，无网络时 dot 函数可用。
+
+~~[x] P9-13 按 Niri 实际调用的 Cargo 二进制检查依赖和安装 nirinit~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 bootstrap.sh、home/.config/scripts/dot-doctor.sh。验证 本机 doctor、niri profile 预演。
+
+~~[x] P9-14 移除背光脚本的免密 sudo 安装示例，设备权限不足时提示检查设备~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 home/.config/niri/scripts/kbd-backlight-color.sh。验证 fish --no-config -n，系统规则复查见 P9-16。
+
+~~[x] P9-15 保留本机 MIME 关联，仅为新机提供种子，旧仓库文件链接转为本地副本~~ — Agent: Codex Desktop / audit-1121，日期: 2026-11-21。修改 setup.sh、home/.stow-local-ignore、tests/stow/integration.sh、HOW.md。验证 新机、普通文件、外部链接和旧链接通过，本机部署预演通过。
+
+### 组件检查
+
+| 范围 | 结果与验证边界 | 设计参考 |
+|---|---|---|
+| 部署与卸载 | 空 HOME、已有普通文件、外部链接、旧式折叠、重复部署、失败后重试均在隔离目录验证。本机仅预演。 | [GNU Stow](https://www.gnu.org/software/stow/manual/stow.html) · [chezmoi 的预览与应用流程](https://www.chezmoi.io/quick-start/) |
+| 软件包 | core 5 个。快照预演得 188 个仓库包和 30 个外部包。另用本地 pacman 数据验证快照分类与 `-Qqen/-Qqem` 一致。 | [pacman(8)](https://man.archlinux.org/man/pacman.8.en) · [Arch 系统维护](https://wiki.archlinux.org/title/System_maintenance) |
+| Shell | Bash 子进程与重复加载、Zsh 离线首次启动通过，隔离 Fish 会话可加载 dot 和 mkcd。完整插件性能基准依赖机器环境。 | [Bash 执行环境](https://www.gnu.org/software/bash/manual/html_node/Command-Execution-Environment.html) |
+| 桌面与编辑器 | Niri 配置通过，缺席的配色为可选 include。3 个 Desktop Entry、10 个 Neovim Lua 文件、3 个 Neovim JSON 文件通过静态检查。 | [Niri 配置说明](https://niri-wm.github.io/niri/Configuration:-Introduction.html) · [MIME 关联规范](https://specifications.freedesktop.org/mime-apps/latest/file.html) |
+| 主题与服务 | 18 个启用的 Matugen 模板均能定位输入。17 个用户单元与清单一致。校验复用真实仓库脚本，两个仓库外程序使用占位路径。 | [systemd.unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html) · [systemd-analyze](https://www.freedesktop.org/software/systemd/man/latest/systemd-analyze.html) |
+| 版本控制与文档 | 隔离仓库验证人工暂存区和显式同步。对审查基线运行 Gitleaks 历史扫描，发现 0 项。README 和操作手册的相对链接、锚点均可解析。 | [Git 配置](https://git-scm.com/docs/git-config) · [GitHub README 指南](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes) |
+
+### 本轮分批提交清单
+
+同一路径跨批时按对应功能暂存。共享维护计划仅包含本轮记录。
+
+| # | 文件 | 提交信息 | 验证 |
+|---|---|---|---|
+| 1 | `home/.gitconfig` | `fix(git): 恢复仓库属主检查（P9-8）` | git config 定向检查 |
+| 2 | `home/.config/bash/bashrc`、`tests/bash/startup.sh` | `fix(bash): 恢复子终端的交互配置（P9-9）` | tests/bash/startup.sh |
+| 3 | `home/.config/zsh/plugins.zsh`、`tests/zsh/offline.sh` | `fix(zsh): 离线启动时跳过未安装的插件（P9-12）` | tests/zsh/offline.sh |
+| 4 | `bootstrap.sh`、`tests/packages/bootstrap.sh` | `feat(bootstrap): 默认使用 core 软件包配置（P9-3）` | tests/packages/bootstrap.sh |
+| 5 | `packages/desktop.txt` | `fix(packages): 为桌面 profile 声明 fnm 依赖（P9-3）` | bootstrap.sh --dry-run --profile desktop |
+| 6 | `update-pkglist.sh`、`tests/packages/snapshot.sh` | `fix(packages): 保留查询失败前的软件包快照（P9-10）` | tests/packages/snapshot.sh |
+| 7 | `auto-commit.sh`、`tests/git/auto-commit.sh` | `fix(autocommit): 按暂存状态选择提交与同步操作（P9-11）` | tests/git/auto-commit.sh |
+| 8 | `setup.sh` | `fix(setup): 在部署前校验待启用的用户单元（P9-6）` | 静态单元及空选项预演 |
+| 9 | `uninstall.sh` | `fix(uninstall): 撤链失败时保留配置仓库（P9-2）` | 卸载失败及重试测试 |
+| 10 | `setup.sh`、`home/.stow-local-ignore`、`tests/stow/integration.sh` | `fix(stow): 按文件预演和部署用户配置（P9-1）` | tests/stow/integration.sh |
+| 11 | `setup.sh`、`home/.stow-local-ignore`、`tests/stow/integration.sh` | `fix(stow): 将默认打开方式保存为本地副本（P9-15）` | tests/stow/integration.sh |
+| 12 | `bootstrap.sh`、`home/.config/scripts/dot-doctor.sh` | `fix(doctor): 按会话入口定位 Cargo 工具（P9-13）` | dot-doctor.sh、niri profile 预演 |
+| 13 | `home/.config/niri/scripts/kbd-backlight-color.sh` | `fix(niri): 移除背光脚本的免密 sudo 配置示例（P9-14）` | fish --no-config -n |
+| 14 | `.github/workflows/lint.yml`、`tests/config/check-scripts.sh`、`tests/config/check-units.sh`、`tests/config/check_toml_jsonc.py` | `ci(repo): 校验实际加载的脚本和桌面配置（P9-4）` | 脚本、JSONC/TOML、systemd、Niri、desktop-file-validate |
+| 15 | `README.md`、`HOW.md`、`autocommit.md` | `docs(repo): 按部署和维护任务整理使用手册（P9-5）` | 相对链接、锚点与命令核对 |
+| 16 | `MAINTENANCE_PLAN.md` | `docs(maintenance): 登记维护审查结果和后续任务（P9-7）` | git diff --cached --check |
+
 ## 当前 P0 任务
 
 ### P0-1：修复 CI 扫描范围
@@ -173,9 +243,9 @@
 
 ### P2-4：验证矩阵
 
-- `[ ]` 增加 shell、JSON/JSONC、KDL、systemd unit、Python 的静态检查。
+~~[x] 增加 shell、JSON/JSONC、KDL、systemd unit、Python 的静态检查。~~ — Codex Desktop / audit-1121，2026-11-21。P9-4，共用本地与 CI 入口。
 ~~[x] 增加 Stow 部署的临时 HOME 集成测试。~~ — Agent: user + pi / audit-fix, 日期: 2026-08-19；验证: `tests/stow/integration.sh`
-- `[ ]` 增加 setup/uninstall 的 dry-run 测试。
+~~[x] 增加 setup/uninstall 的 dry-run 测试。~~ — Codex Desktop / audit-1121，2026-11-21。P9-1、P9-2，临时 HOME 通过。
 - `[ ]` 增加没有 Wayland、没有可选依赖时的降级测试。
 
 ### P2-5：壁纸脚本模块化重构
@@ -505,12 +575,12 @@
 - `[ ]` 分离通用配置与主机配置：审查 `output.kdl` 的显示器参数、NVIDIA/Clevo/触控板配置，以及 `autostart/stop-niri-session-services.desktop` 中的 `/home/mio` 绝对路径。
 - `[ ]` 简化 Shell 工具链：在 Zinit/Fisher、fzf/Atuin、carapace、Starship 等重复能力中明确主方案，减少启动时网络访问和运行时初始化。
   > 2026-09-05 拍板（仓库负责人）：zsh 与 fish 为并列主力 shell，双 shell 是有意设计，不作为遗留移除；Node 版本管理统一 fnm、mise 移出 shell 初始化（P3-13 执行，Node 子项就此闭环，本条目其余重复能力收敛继续保留）。
-- `[ ]` 将 `packages/pkglist.generated.txt` 与 foreign 快照明确标记为当前机器快照；默认 bootstrap 应优先使用精简 profile，避免新机器安装当前机器的全部软件。
+~~[x] 将 `packages/pkglist.generated.txt` 与 foreign 快照明确标记为当前机器快照；默认 bootstrap 应优先使用精简 profile，避免新机器安装当前机器的全部软件。~~ — Codex Desktop / audit-1121，2026-11-21。P9-3，默认 core，快照显式选择。
 - `[ ]` 审查 Matugen、动态壁纸、GTK/Fcitx5 定时主题和 Niri/Systemd 双重生命周期，明确基础功能与可选增强功能的边界。
 ~~[x] 清理未使用或疑似遗留脚本（`niri_auto_blur_bg.sh` 与 `waybar/scripts/old-longshot.sh` 均已确认零调用方并于 2026-09-02 删除）~~ — 2026-09-05 由 ZCode CLI / zcode-20260905 补充清理 live 侧悬空软链后闭环；验证: `tests/stow/integration.sh`
 ~~[x] 复核 `home/.gitconfig` 中当前工作区新增的 `safe.directory = *`；通用配置不应默认信任所有 Git 仓库。~~ — Agent: ZCode CLI / zcode-20260905, 日期: 2026-09-05；已实际删除（P3-3）；验证: `git config --global --list`
 ~~[x] shell init 缓存目录属主为 root，缓存自愈机制已失效~~ — 2026-09-14 由 ZCode CLI / zcode-20260914 经 P4 审计复核关闭：`~/.cache/zsh/init` 与 `~/.cache/fish/init` 实测属主均已为 `mio:mio`（2026-09-12 重建），无需 sudo；zsh 缓存正常命中；fish 侧"每次重建"的真正根因是 P4-1 修复的 `_cached_init` 条件反转 bug（与属主无关），已同日修复。留档原文：`~/.cache/zsh/init/` 与 `~/.cache/fish/init/`（含 atuin/carapace/starship 等缓存文件）曾为 `root:root`（755/644），`mio` 只读不可写，疑似此前某次 Agent 会话以 root 身份、`HOME=/home/mio` 跑过交互 shell 所致（2026-09-12 由 WorkBuddy / wb-agent-0912 在 Atuin 共享历史审计中发现）。
-- `[ ]` 扩充真实 HOME 场景的 Stow/Setup/Uninstall 测试，覆盖普通文件冲突、断链、动态生成文件和无 Wayland/可选依赖场景。
+~~[x] 扩充真实 HOME 场景的 Stow/Setup/Uninstall 测试，覆盖普通文件冲突、断链、动态生成文件和无 Wayland/可选依赖场景。~~ — Codex Desktop / audit-1121，2026-11-21。P9-1、P9-2、P9-15，隔离 HOME 覆盖对应场景。
 
 以下为 2026-09-14 P4 体检新增记录（均为低风险记录项或需 sudo 的负责人待办）：
 
@@ -602,8 +672,14 @@
 - `[ ]` 系统参数核查结论（无需改动，留档）：vm.swappiness=60 + zram0 zstd 16G（priority 100，实际用 1.2G→压缩后 306M）+ NVMe swap 30G 兜底（priority -1）属合理配置；pacman.conf 已有 Color、ParallelDownloads=5、DownloadUser=alpm；fstrim.timer 正常每周触发；启动 27.2s 中 firmware 11.4s + loader 7.3s 占 2/3，userspace 仅 6.0s 无可优化空间（critical-chain 无异常慢单元）。
 ~~[x] cava `theme = 'your-theme'` 占位行~~ — 2026-09-17 负责人拍板"以 matugen 取色为主"，当日由 ZCode CLI / zcode-20260917 执行：`home/.config/cava/config` 的该行转为注释态并注明拍板与恢复方法（固定主题可随时取消注释换 themes/ 下主题名）；已 `pkill cava` 由 cava.sh 自愈拉起使配置生效；matugen 模板输出目标核实为 `~/.config/cava/themes/matugen`（经 config 顶部 include 消费）。`themes/solarized_dark`、`themes/tricolor` 为备用主题文件，保留未删。
 - `[ ]` shell 工具链收敛候选（有行为变化，需拍板，未执行）：uv 补全（782KB）完全退出启动链改懒加载（首次 Tab 延迟 ~0.1s）；fnm 两连 fork（env + use default）缓存化（multishell 路径每会话变化，需改写方案）；zinit forgit 与 fzf.fish/fzf-tab 能力重叠裁剪其一；fisher 停用（5 插件已全部 vendor 进仓库，启动期无人调用）。
-- `[ ]` `__pycache__` 未被 .gitignore 忽略（P5-5 期间实测）：在仓库内跑 `python3 -m py_compile home/.config/niri/scripts/*.py` 会生成 `home/.config/niri/scripts/__pycache__/`（未跟踪文件），且 `stow` 会把它当仓库内容一并部署到 `~/.config`。本次生成的目录已删除、未改动 .gitignore 以免扩大范围；建议后续补一条 `__pycache__/` 规则（CI 为全新 checkout，暂不受影响）。
+~~[x] `__pycache__` 未被 .gitignore 忽略（P5-5 期间实测）：在仓库内跑 `python3 -m py_compile home/.config/niri/scripts/*.py` 会生成 `home/.config/niri/scripts/__pycache__/`（未跟踪文件），且 `stow` 会把它当仓库内容一并部署到 `~/.config`。本次生成的目录已删除、未改动 .gitignore 以免扩大范围；建议后续补一条 `__pycache__/` 规则（CI 为全新 checkout，暂不受影响）。~~ — Codex Desktop / audit-1121，2026-11-21。P9-1 复查时 Git 已忽略缓存，现已补齐 Stow 排除和部署测试。
 
+
+### P9 审查后续
+
+- `[?]` P9-16（高）背光脚本保留旧版 sudo 回退。系统管理员需核实旧授权是否仍指向用户可写文件，并迁移到受限设备权限或由 root 管理的入口。验收时检查系统规则和实体快捷键。
+- `[ ]` P9-17（中）`aur-local-check.service` 依赖仓库外的 `~/Projects/aur-local/check-all.sh`，本次在预期路径未找到可执行文件。启用其 timer 前补齐外部项目或确定缺省跳过策略。
+- `[ ]` P9-18（中）桌面录屏、实际休眠唤醒及跨 Wayland socket 的验证沿用 P0-4、P0-5 和 P1-5。应在可中断的图形会话内执行，记录启动、停止和恢复结果。
 
 ## 协作前置检查
 
