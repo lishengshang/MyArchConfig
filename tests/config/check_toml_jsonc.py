@@ -22,6 +22,7 @@ TOML_EXCLUDES = ("home/.config/matugen/templates/",)
 JSONC_FILES = (
     "home/.config/waybar/config.jsonc",
     "home/.config/waybar/modules.jsonc",
+    "home/.config/waybar/modules-dividers.jsonc",
     "home/.config/Code/User/settings.base.json",
 )
 
@@ -50,10 +51,12 @@ def strip_jsonc(text: str) -> str:
             while i < n and text[i] != "\n":
                 i += 1
         elif ch == "/" and i + 1 < n and text[i + 1] == "*":
-            i += 2
-            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
-                i += 1
-            i += 2
+            end = text.find("*/", i + 2)
+            if end == -1:
+                raise ValueError("未闭合的块注释")
+            # 注释是词法空白，移除它不能把两个相邻数字拼成一个。
+            out.append(" " + "\n" * text.count("\n", i, end))
+            i = end + 2
         else:
             out.append(ch)
             i += 1
@@ -88,7 +91,7 @@ def main() -> int:
             with open(path, encoding="utf-8") as fh:
                 json.loads(strip_jsonc(fh.read()))
             print(f"  JSONC ok: {path}")
-        except (json.JSONDecodeError, OSError) as exc:
+        except (ValueError, OSError) as exc:
             print(f"  JSONC FAIL: {path}: {exc}")
             failed = True
 
