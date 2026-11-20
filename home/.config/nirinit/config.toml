@@ -35,7 +35,10 @@
 "QQ" = "linuxqq"
 # Ghostty: app_id 带域名前缀, 二进制叫 ghostty
 "com.mitchellh.ghostty" = "ghostty"
-# Chrome: app_id 首字母大写, 二进制叫 google-chrome-stable
+# Chrome: 原生 Wayland 下 app_id 是小写 "google-chrome" (二进制 google-chrome-stable);
+# 若哪次退回 XWayland, niri 取到的是 X11 的 WM_CLASS class, 首字母大写。
+# 两种都登记, 避免哪天换回 X11 时窗口被静默丢弃。
+"google-chrome" = "google-chrome-stable"
 "Google-chrome" = "google-chrome-stable"
 # WPS PDF: WPS 走 XWayland, niri 取到的 app_id 是 "pdf" (本机唯一 PDF 阅读器)
 "pdf" = "wpspdf"
