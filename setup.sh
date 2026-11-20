@@ -10,7 +10,7 @@
 #
 # 选项:
 #   --dry-run                 只打印会做什么，不实际执行（不 clone / 不 stow / 不装包）
-#   --enable-units            启用仓库 unit 清单中的全部 systemd user units
+#   --enable-units            启用仓库清单中带 [Install] 段的用户单元
 #   --enable-units=UNIT,...   只启用指定的 systemd user units
 #   -h, --help                显示帮助
 #
@@ -34,7 +34,12 @@ for arg in "$@"; do
         --enable-units) ENABLE_UNITS=true ;;
         --enable-units=*)
             ENABLE_UNITS=true
-            IFS=',' read -r -a REQUESTED_UNITS <<< "${arg#--enable-units=}"
+            names=${arg#*=}
+            if [[ ! "$names" =~ ^[[:alnum:]_.@-]+(,[[:alnum:]_.@-]+)*$ ]]; then
+                echo '错误: --enable-units= 需要逗号分隔的单元名称' >&2
+                exit 1
+            fi
+            IFS=, read -r -a REQUESTED_UNITS <<< "$names"
             ;;
         -h|--help)
             sed -n '2,26p' "$0"
@@ -57,17 +62,6 @@ fi
 
 REMOTE="https://github.com/lishengshang/MyArchConfig.git"
 DOTFILES_DIR="$HOME/dotfiles"
-# 仅当 systemd-user-units.txt 不可读时的兜底清单；权威清单以 txt 为准，勿在此新增。
-DEFAULT_MANAGED_UNITS=(
-    dotfiles-autocommit.timer
-    dotfiles-autocommit.service
-    random-api-wallpaper.timer
-    random-api-wallpaper.service
-    awww-overview-daemon.service
-    wallpaper-theme.service
-    swayidle.service
-)
-
 # --- 1. 确保 stow 已安装 ---
 if ! command -v stow &>/dev/null; then
     if $DRY_RUN; then
@@ -90,6 +84,34 @@ if [[ ! -d "$DOTFILES_DIR" ]]; then
     fi
 else
     echo "✓ $DOTFILES_DIR 已存在，跳过 clone"
+fi
+
+package="$DOTFILES_DIR/home"
+units_to_enable=()
+if $ENABLE_UNITS && { ! $DRY_RUN || [[ -d "$DOTFILES_DIR" ]]; }; then
+    manifest="$DOTFILES_DIR/systemd-user-units.txt"
+    if [[ ! -r "$manifest" ]]; then
+        echo "错误: 无法读取 $manifest" >&2
+        exit 1
+    fi
+    if (( ${#REQUESTED_UNITS[@]} )); then
+        candidates=("${REQUESTED_UNITS[@]}")
+    else
+        mapfile -t candidates < <(grep -Ev '^(#|$)' "$manifest")
+    fi
+    for unit in "${candidates[@]}"; do
+        unit_file="$package/.config/systemd/user/$unit"
+        if ! grep -Fxq -- "$unit" "$manifest" || [[ ! -r "$unit_file" ]]; then
+            echo "错误: 清单或仓库中找不到单元 $unit" >&2
+            exit 1
+        fi
+        if grep -Fxq '[Install]' "$unit_file"; then
+            units_to_enable+=("$unit")
+        elif (( ${#REQUESTED_UNITS[@]} )); then
+            echo "错误: $unit 是静态单元。定时任务请启用对应的 .timer。" >&2
+            exit 1
+        fi
+    done
 fi
 
 # --- 3. 用 stow 部署 home/ 包到 $HOME ---
@@ -154,47 +176,13 @@ else
     fi
 fi
 
-# --- 4.5 可选启用 systemd user units ---
-# 默认不启用；使用 --enable-units 或 --enable-units=UNIT,... 显式启用。
-MANAGED_UNITS=("${DEFAULT_MANAGED_UNITS[@]}")
-if [[ -r "$DOTFILES_DIR/systemd-user-units.txt" ]]; then
-    MANAGED_UNITS=()
-    while IFS= read -r unit || [[ -n "$unit" ]]; do
-        [[ -z "$unit" || "$unit" == \#* ]] && continue
-        MANAGED_UNITS+=("$unit")
-    done < "$DOTFILES_DIR/systemd-user-units.txt"
-fi
-
-if ((${#REQUESTED_UNITS[@]} > 0)); then
-    for requested in "${REQUESTED_UNITS[@]}"; do
-        if [[ ! " ${MANAGED_UNITS[*]} " == *" $requested "* ]]; then
-            echo "错误: 不在 systemd-user-units.txt 中的 unit: $requested" >&2
-            exit 1
-        fi
-    done
-    UNITS_TO_ENABLE=("${REQUESTED_UNITS[@]}")
-elif $ENABLE_UNITS; then
-    UNITS_TO_ENABLE=("${MANAGED_UNITS[@]}")
-else
-    UNITS_TO_ENABLE=()
-fi
-
-if ((${#UNITS_TO_ENABLE[@]} == 0)); then
-    echo "-> 跳过 systemd user units（使用 --enable-units 显式启用）"
-elif $DRY_RUN; then
-    for unit in "${UNITS_TO_ENABLE[@]}"; do
-        echo "[dry-run] systemctl --user enable --now $unit"
-    done
-else
-    echo "-> 启用 systemd user units ..."
-    for unit in "${UNITS_TO_ENABLE[@]}"; do
-        if systemctl --user enable --now "$unit" 2>/dev/null; then
-            echo "✓ 已启用 $unit"
-        else
-            echo "⚠ 启用 $unit 失败（user manager 未就绪？）——登录图形会话后手动执行:"
-            echo "  systemctl --user enable --now $unit"
-        fi
-    done
+if (( ${#units_to_enable[@]} )); then
+    if $DRY_RUN; then
+        printf '[dry-run] systemctl --user enable --now %s\n' "${units_to_enable[@]}"
+    else
+        systemctl --user daemon-reload
+        systemctl --user enable --now "${units_to_enable[@]}"
+    fi
 fi
 
 # --- 5. 提示下一步 ---
@@ -210,7 +198,7 @@ cat <<'EOF'
         exec zsh   # 或 exec fish
 
     3. （可选）启用 systemd user units:
-        # 启用全部仓库 unit:
+        # 启用清单中可启用的 unit:
         bash ~/dotfiles/setup.sh --enable-units
         # 或只启用指定 unit:
         bash ~/dotfiles/setup.sh --enable-units=dotfiles-autocommit.timer
