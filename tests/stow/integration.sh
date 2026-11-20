@@ -1,56 +1,133 @@
 #!/usr/bin/env bash
-# 验证 GNU Stow 可以在干净的临时 HOME 中部署和撤销 home/ 包。
-set -Eeuo pipefail
+# 用真实 Stow 检查用户入口。systemd 和主题生成在隔离目录内记录调用。
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+fixture=$(mktemp -d)
+trap 'rm -rf -- "$fixture"' EXIT
+test_home="$fixture/user home"
+checkout="$test_home/dotfiles"
+bin="$fixture/bin"
+mkdir -p "$checkout" "$bin"
+git -C "$repo" ls-files -z -- home | tar -C "$repo" --null -T - -cf - | tar -C "$checkout" -xf -
+cp -- "$repo"/{setup.sh,uninstall.sh,systemd-user-units.txt} "$checkout"
+git init -q --template='' "$checkout"
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
-TMP_HOME=$(mktemp -d)
-trap 'rm -rf -- "$TMP_HOME"' EXIT
-
-fail() {
-    echo "STOW_FAIL: $*" >&2
+real_stow=$(command -v stow)
+cat > "$bin/stow" <<'STOW'
+#!/usr/bin/env bash
+if [[ -e "$HOME/fail-unstow" && " $* " == *' -D '* && " $* " != *' --simulate '* ]]; then
+    echo 'test: unstow failed' >&2
     exit 1
+fi
+exec "$REAL_STOW" "$@"
+STOW
+cat > "$bin/systemctl" <<'SYSTEMCTL'
+#!/usr/bin/env sh
+echo "$*" >> "$HOME/unit-calls"
+if test -e "$HOME/fail-systemctl"; then echo 'test: systemctl failed' >&2; exit 1; fi
+SYSTEMCTL
+ln -s /usr/bin/true "$bin/matugen"
+printf '%s\n' '#!/bin/sh' 'echo theme >> "$HOME/theme-calls"' > "$checkout/home/.config/scripts/matugen-update.sh"
+chmod +x "$bin/stow" "$bin/systemctl"
+
+run() {
+    env -i HOME="$test_home" PATH="$bin:/usr/bin:/bin" REAL_STOW="$real_stow" \
+        LC_ALL=C GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$@"
 }
-
-assert_deployed() {
-    local target="$1"
-    local expected="$2"
-    # Stow 可能把整个目录折叠为目录软链，因此目标文件本身不一定是软链。
-    [[ -e "$target" || -L "$target" ]] || fail "部署文件不存在: $target"
-    [[ "$(readlink -f "$target")" == "$(readlink -f "$expected")" ]] \
-        || fail "部署目标错误: $target"
+fail() { echo "STOW_FAIL: $*" >&2; exit 1; }
+expect_failure() {
+    local pattern="$1"
+    shift
+    if run "$@" > "$fixture/output" 2>&1; then fail "应当失败: $*"; fi
+    grep -Fq -- "$pattern" "$fixture/output" || { cat "$fixture/output" >&2; fail "$pattern"; }
 }
+absent() { [[ ! -e "$1" && ! -L "$1" ]] || fail "意外出现 $1"; }
 
-assert_absent() {
-    local target="$1"
-    [[ ! -e "$target" && ! -L "$target" ]] || fail "撤销后仍存在: $target"
-}
+setup="$checkout/setup.sh"
+uninstall="$checkout/uninstall.sh"
+package="$checkout/home"
+printf 'personal bashrc\n' > "$test_home/.bashrc"
+expect_failure '.bashrc' "$setup" --dry-run
+expect_failure '.bashrc' "$setup"
+expect_failure '单元名称' "$setup" --enable-units=
+expect_failure '找不到单元' "$setup" --enable-units=unknown.service
+expect_failure '静态单元' "$setup" --enable-units=dotfiles-autocommit.service
+absent "$test_home/.zshenv"
+absent "$test_home/unit-calls"
+grep -Fxq 'personal bashrc' "$test_home/.bashrc"
+mv -- "$test_home/.bashrc" "$fixture/original"
 
-command -v stow >/dev/null 2>&1 || fail "stow 未安装"
+mkdir -p "$package/.config/niri/scripts/__pycache__"
+touch "$package/.config/niri/scripts/__pycache__/sample.pyc" "$package/.config/niri/colors.kdl"
+run "$setup" --dry-run --enable-units > "$fixture/preview" 2>&1
+grep -Fq 'enable --now dotfiles-autocommit.timer' "$fixture/preview"
+if grep -Fq 'enable --now dotfiles-autocommit.service' "$fixture/preview"; then fail '预演包含静态服务'; fi
+absent "$test_home/.config"
+absent "$test_home/unit-calls"
 
-# 使用临时 HOME，绝不触碰当前用户的 ~/.config。
-stow -d "$REPO_DIR" -t "$TMP_HOME" home
+run "$setup"
+for path in .zshenv .bashrc .bash_profile .bash_logout .config/niri/config.kdl \
+    .config/waybar/config.jsonc .config/Code/User/settings.base.json \
+    .config/systemd/user/dotfiles-autocommit.timer; do
+    [[ -L "$test_home/$path" && "$test_home/$path" -ef "$package/$path" ]] || fail "$path"
+done
+[[ ! -L "$test_home/.config" ]] || fail '折叠了 .config'
+absent "$test_home/.config/waypaper/config.ini"
+absent "$test_home/.config/niri/colors.kdl"
+absent "$test_home/.config/niri/scripts/__pycache__"
+absent "$test_home/unit-calls"
+settings="$test_home/.config/Code/User/settings.json"
+absent "$package/.config/Code/User/settings.json"
+[[ ! -L "$settings" ]] && cmp "$settings" "$package/.config/Code/User/settings.base.json" || fail 'VS Code 本地副本'
 
-assert_deployed "$TMP_HOME/.zshenv" "$REPO_DIR/home/.zshenv"
-assert_deployed "$TMP_HOME/.bashrc" "$REPO_DIR/home/.bashrc"
-assert_deployed "$TMP_HOME/.bash_profile" "$REPO_DIR/home/.bash_profile"
-assert_deployed "$TMP_HOME/.bash_logout" "$REPO_DIR/home/.bash_logout"
-assert_deployed "$TMP_HOME/.config/niri/config.kdl" "$REPO_DIR/home/.config/niri/config.kdl"
-assert_deployed "$TMP_HOME/.config/waybar/config.jsonc" "$REPO_DIR/home/.config/waybar/config.jsonc"
-assert_deployed "$TMP_HOME/.config/Code/User/settings.base.json" \
-            "$REPO_DIR/home/.config/Code/User/settings.base.json"
-assert_deployed "$TMP_HOME/.config/systemd/user/dotfiles-autocommit.timer" \
-            "$REPO_DIR/home/.config/systemd/user/dotfiles-autocommit.timer"
+# 现有普通文件、有效外部链接和外部断链属于用户。旧版自己的断链可恢复。
+echo 'personal editor settings' > "$settings"
+run "$setup"
+grep -Fxq 'personal editor settings' "$settings"
+mv "$settings" "$fixture/settings.json"
+ln -s "$fixture/settings.json" "$settings"
+run "$setup"
+[[ -L "$settings" && "$settings" -ef "$fixture/settings.json" ]] || fail '有效外部链接'
+mv "$fixture/settings.json" "$fixture/editor-backup"
+run "$setup"
+[[ -L "$settings" && "$(readlink "$settings")" == "$fixture/settings.json" ]] || fail '外部断链'
+ln -sfn "$package/.config/Code/User/settings.json" "$settings"
+run "$setup" --enable-units=dotfiles-autocommit.timer
+[[ ! -L "$settings" ]] && cmp "$settings" "$package/.config/Code/User/settings.base.json" || fail '旧版断链'
+grep -Fxq -- '--user enable --now dotfiles-autocommit.timer' "$test_home/unit-calls"
+touch "$test_home/fail-systemctl"
+expect_failure 'systemctl failed' "$setup" --enable-units=dotfiles-autocommit.timer
+rm -- "$test_home/fail-systemctl"
 
-stow -d "$REPO_DIR" -t "$TMP_HOME" -D home
+run "$uninstall" --dry-run --remove-repo > "$fixture/preview" 2>&1
+[[ -L "$test_home/.bashrc" && -d "$checkout" ]] || fail '卸载预演有写入'
+touch "$test_home/fail-unstow"
+expect_failure 'unstow failed' "$uninstall" --remove-repo --force
+[[ -L "$test_home/.bashrc" && -d "$checkout" ]] || fail '撤链失败后丢失数据'
+rm -- "$test_home/fail-unstow"
+run "$uninstall" --force > "$fixture/output" 2>&1
+absent "$test_home/.bashrc"
+absent "$test_home/.config/niri/config.kdl"
+[[ -f "$settings" && -d "$checkout/.git" ]] || fail '默认卸载应保留本地设置和仓库'
 
-assert_absent "$TMP_HOME/.zshenv"
-assert_absent "$TMP_HOME/.bashrc"
-assert_absent "$TMP_HOME/.bash_profile"
-assert_absent "$TMP_HOME/.bash_logout"
-assert_absent "$TMP_HOME/.config/niri/config.kdl"
-assert_absent "$TMP_HOME/.config/waybar/config.jsonc"
-assert_absent "$TMP_HOME/.config/Code/User/settings.base.json"
-assert_absent "$TMP_HOME/.config/systemd/user/dotfiles-autocommit.timer"
+# 旧式折叠部署继续保留目录中的个人数据，setup 不向其中写入设置或配色。
+legacy="$fixture/old home"
+mkdir -p "$legacy"
+cp -R -- "$checkout" "$legacy/dotfiles"
+env -i HOME="$legacy" PATH=/usr/bin:/bin "$real_stow" -d "$legacy/dotfiles" -t "$legacy" home
+[[ -L "$legacy/.config" ]] || fail '旧部署测试未创建目录软链'
+echo personal > "$legacy/.config/Code/User/notes"
+env -i HOME="$legacy" PATH="$bin:/usr/bin:/bin" REAL_STOW="$real_stow" \
+    "$legacy/dotfiles/setup.sh" > "$fixture/output" 2>&1
+grep -Fxq personal "$legacy/.config/Code/User/notes"
+absent "$legacy/.config/Code/User/settings.json"
+absent "$legacy/theme-calls"
 
-printf 'STOW_PASS: deploy and undeploy in temporary HOME\n'
+# 旧安装可能仍有指向当前忽略项的链接。
+ln -s "$package/.config/niri/colors.kdl" "$test_home/.config/niri/colors.kdl"
+expect_failure '仍有链接' "$uninstall" --remove-repo --force
+rm -- "$test_home/.config/niri/colors.kdl"
+run "$uninstall" --force --remove-repo > "$fixture/output" 2>&1
+absent "$checkout"
+[[ -f "$settings" ]] || fail '删除仓库时应保留本地设置'
+echo 'STOW_PASS: 预演、冲突、重复部署、单元选择、断链和卸载'

@@ -1,11 +1,37 @@
-# Do not deploy Agent/runtime state that may exist in a working tree.
-\.omo(/|$)
+# 规则按 GNU Stow 的 Perl 正则匹配。每行匹配一个文件名或包内路径。
+\.git
+\.gitignore
+\.omo
+\.workbuddy
+\.zcode
+__pycache__
+.*\.py[co]
+.*\.wants
+\.env(?:\..*)?
+\.(?:ssh|gnupg|aws)
+credentials
+.*\.(?:pem|key|p12|pfx|secret|gpg)
+.*(?:~|\.sw[op]|\.bak)
 
-# waypaper 运行时会用自身 schema 重写该文件（每换一次壁纸就改动一次），
-# 入库副本与 live 持续漂移；live 侧一旦是普通文件就会与 stow 冲突，
-# 而 stow 遇到冲突是【整次操作中止】—— 不只是一个文件的事。
-# 2026-09-11 实测：正因如此，.config/scripts/wallpaper-lib.sh 入库后从未被链接，
-# 而 random-anime-wallpaper.sh / random-api-wallpaper.sh 都要 source 它，
-# 导致壁纸脚本一直是坏的。故此处只忽略不部署，仓库内那份仅作参考种子。
-# 详见 MAINTENANCE_PLAN 的"已知但暂不处理的问题"。
-\.config/waypaper/config\.ini$
+# 本地覆盖、运行状态、参考种子。
+\.config/zsh/(?:local\.zsh|\.zcompdump.*)
+\.config/fish/fish_variables
+\.config/waypaper/config\.ini
+\.config/Code/User/settings\.json
+
+# 应用按当前壁纸生成的文件。模板目录仍由 Stow 部署。
+\.config/fish/conf\.d/35-pager-matugen\.fish
+\.config/niri/colors\.kdl
+\.config/waybar/(?:colors|style\.runtime)\.css
+\.config/starship/colors\.toml
+\.config/starship\.toml
+\.config/fuzzel/colors\.ini
+\.config/kitty/themes/matugen\.conf
+\.config/mako/colors\.conf
+\.config/cava/themes/matugen
+\.config/btop/themes/matugen\.theme
+\.config/yazi/theme\.toml
+\.config/ghostty/themes/Matugen
+\.config/(?:gtk-3\.0|gtk-4\.0|swayosd)/colors\.css
+\.config/fastfetch/config\.jsonc
+\.config/nvim/generated\.lua
