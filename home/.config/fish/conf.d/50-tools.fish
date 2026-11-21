@@ -1,12 +1,7 @@
 # ============================================================================
 # 50-tools.fish - 工具初始化（交互式 shell 专属）
 # ============================================================================
-# 所有需要 init 的工具集中在这里。用 _cached_init 缓存 init 脚本到
-# ~/.cache/fish/init/，工具二进制更新时自动重建，避免每次启动都 fork
-# 6 个子进程生成 init 脚本。
-#
-# 缓存命中判断：工具二进制的 mtime 比 cache 新就重建，否则用缓存。
-# 手动重建：rm -rf ~/.cache/fish/init/
+# 缓存位于 XDG_CACHE_HOME/fish/init。工具或本模块更新后校验并替换旧脚本。
 #
 # 三层补全架构（详见 functions/fish-update-completions.fish）：
 #   1. 工具自带补全（最准）                       ← XDG_DATA_HOME 运行时生成
@@ -18,37 +13,26 @@
 # ============================================================================
 
 if status is-interactive
-    set -g _tool_init_cache_dir ~/.cache/fish/init
-    test -d $_tool_init_cache_dir; or mkdir -p $_tool_init_cache_dir
+    set -g _tool_init_cache_dir "$XDG_CACHE_HOME/fish/init"
+    test -d "$_tool_init_cache_dir"; or command mkdir -p -- "$_tool_init_cache_dir"
 
     # 缓存工具 init 输出。命中时直接 source 缓存文件，未命中时重建。
     # 参数：$argv[1]=缓存名  $argv[2..]=生成 init 的命令
     function _cached_init -d "Cache tool init output to speed up startup"
         set -l name $argv[1]
         set -l cmd $argv[2..]
-        set -l bin (string split ' ' -- $cmd[1])[1]
-
-        # 工具未装：跳过
-        if not command -q $bin
-            return
+        set -l bin (command -s -- $cmd[1]); or return 1
+        set -l cache "$_tool_init_cache_dir/$name.fish"
+        if not test -s "$cache"; or test "$bin" -nt "$cache"; or test (status filename) -nt "$cache"
+            set -l pending (command mktemp -- "$cache.XXXXXXXX")
+            if test -n "$pending"
+                if $cmd >"$pending" 2>/dev/null; and test -s "$pending"; and command fish --no-config -n "$pending"
+                    command mv -fT -- "$pending" "$cache"
+                end
+                command rm -f -- "$pending"
+            end
         end
-
-        set -l cache $_tool_init_cache_dir/$name.fish
-
-        # 缓存命中且工具未更新：直接 source
-        if test -f $cache
-            and not test (command -v $bin) -nt $cache
-            source $cache
-            return
-        end
-
-        # 缓存未命中或工具已更新：重建
-        $cmd >$cache 2>/dev/null
-        if test -s $cache
-            source $cache
-        else
-            rm -f $cache
-        end
+        test -s "$cache"; and source "$cache"
     end
 
     # --- Starship 提示符 ---

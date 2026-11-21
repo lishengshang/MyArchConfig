@@ -1,26 +1,29 @@
 # =============================================================================
 # integrations.zsh - 第三方工具集成
 # =============================================================================
-# 所有需要 init 脚本的工具集中管理（与 fish 的 _cached_init 策略对等：
-# init 输出缓存到 ~/.cache/zsh/init/，工具二进制更新时自动重建，避免每次
-# 启动都 fork 子进程生成脚本）。
+# 缓存位于 XDG_CACHE_HOME/zsh/init。工具或本模块更新后校验并替换旧脚本。
 # 加载顺序：compinit 之后；starship 必须在最后（覆盖 PROMPT）
 # =============================================================================
 
 # --- 缓存工具 init 输出（fish conf.d/50-tools.fish _cached_init 移植）---
 # 用法：_zsh_cached_init <缓存名> <二进制路径> <生成命令...>
-# 命中（二进制 mtime 未变）→ source 缓存；未命中 → 重新生成。
-# 手动重建：rm -rf ~/.cache/zsh/init/
 _zsh_cached_init() {
     local name="$1" bin="$2"; shift 2
     [[ -x "$bin" ]] || return 1
     local cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/init/$name.zsh"
-    if [[ ! -f "$cache" || "$bin" -nt "$cache" ]]; then
-        mkdir -p "${cache:h}"
-        "$@" > "$cache" 2>/dev/null || { rm -f "$cache"; return 1 }
-        [[ -s "$cache" ]] || { rm -f "$cache"; return 1 }
+    local pending module=${(%):-%x}
+    if [[ ! -s "$cache" || "$bin" -nt "$cache" || "$module" -nt "$cache" ]]; then
+        if command mkdir -p -- "${cache:h}" && pending=$(command mktemp -- "$cache.XXXXXXXX"); then
+            {
+                if "$@" >| "$pending" 2>/dev/null && [[ -s "$pending" ]] && command zsh -fn -- "$pending"; then
+                    command mv -fT -- "$pending" "$cache"
+                fi
+            } always {
+                command rm -f -- "$pending"
+            }
+        fi
     fi
-    source "$cache"
+    [[ -s "$cache" ]] && source "$cache"
 }
 
 # --- Zoxide（智能 cd，--cmd cd 接管原生 cd）---
