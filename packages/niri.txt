@@ -20,6 +20,9 @@ gtk4-layer-shell
 python-gobject
 # 剪贴板历史已由 niri-clip 取代（cargo 自装，见 systemd-user-units.txt / binds.kdl）
 xdg-desktop-portal-gnome
+# niri-portals.conf 的通知、访问权限和密钥服务后端
+xdg-desktop-portal-gtk
+gnome-keyring
 networkmanager
 network-manager-applet
 polkit-gnome
