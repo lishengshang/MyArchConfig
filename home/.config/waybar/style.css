@@ -41,7 +41,7 @@ tooltip label {
 #workspaces button {
     padding: 0px 0.56em; /* 10px */
     background: @surface;
-    color: @tertiary_container;
+    color: @outline;
 }
 
 /* #workspaces label {
@@ -214,7 +214,7 @@ window#waybar.empty #window {
 }
 
 #power-profiles-daemon.power-saver {
-    color: #1aa052;
+    color: @on_tertiary;
 
 }
 
