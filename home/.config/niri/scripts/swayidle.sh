@@ -2,7 +2,7 @@
 #
 # swayidle 守护进程包装器
 #
-# 实现：8 分钟锁屏 / 10 分钟熄屏 / 20 分钟挂起 (suspend-then-hibernate)
+# 依次锁屏、熄屏、挂起。各阶段时长见下方三个 TIMEOUT 变量。
 # 任何途径的休眠都会先锁屏（before-sleep 兜底），唤醒后自动点亮屏幕。
 #
 # 设计要点：
@@ -71,22 +71,7 @@ if ! flock -n 9; then
 fi
 
 # ─── 启动 swayidle ────────────────────────────────────────────────────────────
-# 关键参数：
-#   -w   wait 模式，等待 Wayland 连接建立；且让 before-sleep 的 inhibition
-#        锁时序正确（确保锁屏后才放行系统休眠）。
-#
-# 钩子覆盖矩阵：
-#   ┌──────────────┬──────────────────────────────────┬────────────────────────────┐
-#   │ 触发          │ 执行动作                          │ resume (用户恢复输入)      │
-#   ├──────────────┼──────────────────────────────────┼────────────────────────────┤
-#   │ 8 分钟空闲    │ lock-screen.sh（hyprlock 锁屏）    │ power-on-monitors         │
-#   │ 10 分钟空闲   │ lock-screen.sh 兜底 + 熄屏         │ power-on-monitors         │
-#   │ 20 分钟空闲   │ 亮屏+suspend-then-hibernate        │ power-on-monitors         │
-#   │ 任意休眠      │ lock-screen.sh（before-sleep 兜底）│ power-on-monitors         │
-#   │                │                                  │   (after-resume)          │
-#   └──────────────┴──────────────────────────────────┴────────────────────────────┘
-#   说明：10 分钟熄屏时若 8 分钟锁屏仍生效（正常路径），lock-screen.sh 会因
-#   pgrep 已检测到 hyprlock 而直接跳过，不会叠加锁屏实例。
+# -w 等待钩子命令结束，使 before-sleep 能在放行休眠前等待锁屏就绪。
 
 exec swayidle -w \
     timeout "$LOCK_TIMEOUT"     "$LOCK_CMD" \
