@@ -28,8 +28,12 @@ SOURCES=(
     "loliapi|https://www.loliapi.com/acg/?type=pc|"
     "suyanw|https://api.suyanw.cn/api/comic/api.php|"
     "jitsu|https://moe.jitsu.top/api/?size=pc|"
+    "elaina|https://api.elaina.cat/random/pc|"
+    "yaohu|https://acg.yaohud.cn/dm/acg.php|"
+    "mtyqx|https://api.mtyqx.cn/tapi/random.php|"
+    "konachan|https://konachan.net/post.json?tags=rating%3Asafe+width%3A%3E%3D1920+height%3A%3E%3D1080+score%3A%3E%3D20+-loli+-bikini+-swimsuit+order%3Arandom&limit=16|.[] | select(.rating == \"s\" and .width >= 1920 and .height >= 1080 and .width >= .height * 1.5 and .width <= .height * 2 and .score >= 20) | .file_url"
     "yande|https://yande.re/post.json?tags=rating:safe+width:%3E=1920+score:%3E=15+order:random&limit=1|.[0].file_url"
-    "wallhaven|https://wallhaven.cc/api/v1/search?categories=010&purity=100&sorting=toplist&topRange=3M&atleast=1920x1080&ratios=16x9,16x10&q=-ai%20art|.data[].path"
+    "wallhaven|https://wallhaven.cc/api/v1/search?categories=010&purity=100&sorting=random&atleast=1920x1080&ratios=16x9,16x10&q=-ai%20art|.data[] | select(.favorites >= 15) | .path"
     "wallhaven-hot|https://wallhaven.cc/api/v1/search?categories=010&purity=100&sorting=toplist&topRange=1M&atleast=1920x1080&ratios=16x9,16x10&q=-ai%20art|.data[].path"
 )
 
