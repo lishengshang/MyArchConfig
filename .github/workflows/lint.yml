@@ -39,10 +39,11 @@ jobs:
           tests/zsh/offline.sh
           tests/git/auto-commit.sh
 
-      - name: Test Niri sessions and Waybar updates in temporary homes
+      - name: Test Niri sessions, Waybar updates and Mako clipboard actions
         run: |
           tests/niri/session.sh
           python3 tests/waybar/updates.py
+          tests/mako/copy.sh
 
   desktop-validate:
     name: Arch desktop configuration
@@ -52,7 +53,13 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install desktop validators
-        run: pacman -Syu --needed --noconfirm niri swayosd desktop-file-utils
+        run: pacman -Syu --needed --noconfirm niri swayosd desktop-file-utils fish neovim fuzzel matugen python
+
+      - name: Test shell, editor and theme startup
+        run: |
+          tests/fish/startup.sh
+          tests/nvim/startup.sh
+          python3 tests/config/theme.py
 
       - name: Validate Niri configuration
         run: niri validate -c home/.config/niri/config.kdl
