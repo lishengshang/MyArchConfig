@@ -39,6 +39,12 @@
 10. 如果共享同一个工作目录，修改前后都检查 `git status --short` 和 `git diff --name-only`；不要假设未提交修改属于自己。
 11. 如果使用独立 clone/分支，使用唯一任务 ID；合并和最终删除线状态由仓库负责人统一确认。
 
+## P13 Waybar 原生取色（2026-11-21）
+
+~~[x] P13-1 将 Waybar 左键吸色接到 Niri 原生取色~~ — Codex Desktop / native-picker-1121，2026-11-21。更新 `home/.config/waybar/modules.jsonc` 和 `home/.config/niri/scripts/niri-pick`。左键选中色值并成功复制后播放提示音，取消保留剪贴板。`bash -n`、ShellCheck、JSONC 检查和 `niri validate` 通过。用实际 Niri CLI 连接隔离 IPC 验证 12 个场景，观察到本机会话中的 Waybar 重新读取配置并恢复图层。鼠标点选待实机验收。
+
+~~[x] P13-2 在松开鼠标后启动 Niri 原生取色~~ — Codex Desktop / native-picker-1121，2026-11-21。Waybar 的按下事件启动取色后，Niri 接管鼠标，Waybar 可能收不到松开事件。`home/.config/waybar/modules.jsonc` 改用 `on-click-release`。JSONC 检查和 12 个隔离场景通过，已重启本机 Waybar 并确认新进程映射图层。实际鼠标操作待验收。[Waybar 上游说明](https://github.com/Alexays/Waybar/issues/2166)
+
 ## P12 核心配置质量审查（2026-11-21）
 
 ~~[x] P12-1 修复 Zsh 工具升级丢失初始化缓存、Fish 加载半份脚本。~~ — Codex Desktop / core-review-1121，2026-11-21。两种 Shell 都先校验语法再替换。验证 `tests/shell/init-cache.sh`，另在不同用户目录的 PTY 中运行 `tests/zsh/smoke.sh`，26 项断言和缩写展开通过。
