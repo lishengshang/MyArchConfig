@@ -39,6 +39,36 @@
 10. 如果共享同一个工作目录，修改前后都检查 `git status --short` 和 `git diff --name-only`；不要假设未提交修改属于自己。
 11. 如果使用独立 clone/分支，使用唯一任务 ID；合并和最终删除线状态由仓库负责人统一确认。
 
+## P14 Waybar 故障修复（2026-11-21）
+
+~~[x] P14-1 修复频谱锁继承和多屏接管。仅呈现频谱的工作进程持锁，空闲时等待 Pulse 事件，断流后重建录音流，TERM 超时只回收自己的引擎。验证 `python3 tests/waybar/cava.py`，真实 Cava 输出十格字符。~~ — Codex Desktop / waybar-1121，2026-11-21。
+~~[x] P14-2 由 Niri 会话启动 Waybar 用户服务，统一开关、显隐、重启和日志，补齐本机 fallback 链接。交互程序与录屏由 Niri 启动。验证三组快捷键的实际命令、`tests/config/check-units.sh`、`tests/niri/session.sh`、Stow 预演和隔离 Niri 启动应用。~~ — Codex Desktop / waybar-1121，2026-11-21。
+~~[x] P14-3 状态栏与维护菜单共用网络面板。读取 NetworkManager 合并后的全局配置，按后端和工具可用性选择 impala 或 nmtui。验证 `python3 tests/waybar/menus.py`。~~ — Codex Desktop / waybar-1121，2026-11-21。
+~~[x] P14-4 截图菜单只提供已安装的编辑器。旧配置失效时自动选用可用工具，两者均缺时直接截图。编辑前先读剪贴板基线，普通截图直接交由 Niri 保存。验证单编辑器、无编辑器和快速截图。~~ — Codex Desktop / waybar-1121，2026-11-21。
+~~[x] P14-5 剪贴板清空前默认选中取消。使用替身验证确认、取消和 Esc 三条路径。~~ — Codex Desktop / waybar-1121，2026-11-21。
+~~[x] P14-6 电源图标与快捷键共用七项菜单，抽屉保留锁屏、注销和重启入口。显式确认后执行相应动作。验证电源菜单与取消、确认分支，危险操作使用替身。~~ — Codex Desktop / waybar-1121，2026-11-21。
+~~[x] P14-7 在 Niri 安装清单中声明当前 Waybar 使用的桌面工具、音频组件和图标字体。验证 `./bootstrap.sh --dry-run --profile niri` 与 `tests/packages/bootstrap.sh`。~~ — Codex Desktop / waybar-1121，2026-11-21。
+~~[x] P14-8 调整普通工作区与省电档图标的前景色。GTK 3 加载当前色板和首次配色均通过。两份色板上这两组颜色的对比度均超过 5∶1。~~ — Codex Desktop / waybar-1121，2026-11-21。
+
+已在仓库外备份修复前工作区相关文件、Stow 链接指向、实时配色、运行时 CSS 和内屏栏截图。实机已切换至 `niri-waybar.service`。锁屏前对照两次 GTK 无障碍树，内屏栏均为 2048 × 31 逻辑像素，185 个节点的层级、位置和尺寸逐项一致。已验证工作进程异常退出后的自动拉起。原有时钟窗口跨栏重启继续运行。双实例接管、丢失音频流和截图编辑器选择使用隔离测试。物理外屏热插拔、整机休眠唤醒和鼠标逐项操作留待日常使用验收。
+
+### P14 分批提交清单
+
+P12-2 已有的主题生成脚本和首次配色是本轮启动链的前置。表内路径相对于仓库根目录，共享文件按括号中的变更区块选取。
+
+| # | 文件 | 建议提交信息 | 验证 |
+|---|---|---|---|
+| 1 | `home/.config/waybar/scripts/cava.sh`、`home/.config/waybar/modules.jsonc`（频谱重启间隔）、`tests/waybar/cava.py` | `fix(waybar): 修复频谱进程持锁和断流接管（P14-1）` | Cava 回归、ShellCheck |
+| 2 | `home/.config/systemd/user/niri-waybar.service`、`systemd-user-units.txt`、`home/.config/niri/config.kdl`、`home/.config/niri/binds.kdl`、`home/.config/niri/scripts/niri-session-services.sh`、`tests/niri/session.sh`、`home/.config/waybar/modules.jsonc`（桌面程序交给 Niri 启动和麦克风提示）、`.github/workflows/lint.yml`（Arch 校验依赖 waybar） | `fix(niri): 统一状态栏的会话启停（P14-2）` | Niri、18 个用户单元、会话与快捷键、Stow |
+| 3 | `home/.config/waybar/scripts/select-network-tui.sh`、`home/.config/waybar/scripts/command-center.sh` | `fix(waybar): 统一网络面板后端选择（P14-3）` | 网络菜单用例 |
+| 4 | `home/.config/waybar/scripts/power-screenshot.sh` | `fix(waybar): 截图菜单使用可用编辑器（P14-4）` | 截图菜单用例 |
+| 5 | `home/.config/waybar/scripts/confirm-clipboard-wipe.sh`、`home/.config/waybar/modules.jsonc`（剪贴板右键与提示） | `fix(waybar): 清空剪贴板历史前确认（P14-5）` | 剪贴板用例 |
+| 6 | `home/.config/niri/scripts/powermenu`、`home/.config/waybar/modules.jsonc`（电源按钮与抽屉） | `fix(waybar): 电源按钮复用会话菜单（P14-6）` | 电源菜单用例 |
+| 7 | `packages/niri.txt`（Waybar 依赖） | `fix(packages): 补齐状态栏桌面工具和字体（P14-7）` | 安装预演、包清单测试 |
+| 8 | `home/.config/waybar/style.css`（两处前景色） | `fix(waybar): 提高工作区和省电图标对比度（P14-8）` | GTK 3、色板对比度、实机布局比对 |
+| 9 | `tests/waybar/menus.py`、`.github/workflows/lint.yml`（Waybar 回归命令） | `test(waybar): 接入频谱和菜单回归` | `python3 tests/waybar/cava.py`、`python3 tests/waybar/menus.py` |
+| 10 | `MAINTENANCE_PLAN.md`（本节） | `docs(maintenance): 记录状态栏修复与显示验收` | 本轮范围与备份对照 |
+
 ## P13 Waybar 原生取色（2026-11-21）
 
 ~~[x] P13-1 将 Waybar 左键吸色接到 Niri 原生取色~~ — Codex Desktop / native-picker-1121，2026-11-21。更新 `home/.config/waybar/modules.jsonc` 和 `home/.config/niri/scripts/niri-pick`。左键选中色值并成功复制后播放提示音，取消保留剪贴板。`bash -n`、ShellCheck、JSONC 检查和 `niri validate` 通过。用实际 Niri CLI 连接隔离 IPC 验证 12 个场景，观察到本机会话中的 Waybar 重新读取配置并恢复图层。鼠标点选待实机验收。
