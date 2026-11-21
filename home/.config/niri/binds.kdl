@@ -241,9 +241,9 @@ binds {
     Mod+F3 { spawn "~/.config/niri/scripts/toggle-touchpad.sh"; }
 
     // 剪贴板 - niri-clip (独立)：走 tui 后端选择（auto 优先原生 GUI）。
-    // 绝对路径：niri spawn 的 PATH 不含 ~/.cargo/bin
+    // niri 展开可执行文件路径开头的 ~。
     Mod+V hotkey-overlay-title="剪贴板" {
-        spawn "/home/mio/.cargo/bin/niri-clip" "tui"
+        spawn "~/.cargo/bin/niri-clip" "tui"
     }
 
     // 锁屏与电源（锁屏统一走 lock-screen.sh，与自动锁屏同一个 hyprlock）
