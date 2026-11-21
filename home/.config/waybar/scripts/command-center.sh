@@ -65,7 +65,6 @@ CMD_CLEAN=""
 OPT_DEEP_CLEAN=""
 
 OPT_NETWORK=""
-NET_TOOL=""
 OPT_BLUETOOTH=""
 BT_TOOL=""
 
@@ -110,14 +109,9 @@ if [[ -n "$CMD_CLEAN" ]]; then
     fi
 fi
 
-# 判断当前是否使用 NetworkManager，并确定后端工具
+# 与状态栏网络图标共用后端选择。
 if systemctl is-active --quiet NetworkManager; then
-    if NetworkManager --print-config 2>/dev/null | grep -iq 'wifi\.backend.*iwd' || systemctl is-active --quiet iwd; then
-        NET_TOOL="impala"
-    else
-        NET_TOOL="nmtui"
-    fi
-    OPT_NETWORK="联网工具 ($NET_TOOL)"
+    OPT_NETWORK="联网工具"
     OPTIONS_ARR+=("$OPT_NETWORK")
 fi
 
@@ -178,9 +172,8 @@ case "$SELECTED" in
         kitty --single-instance --class command-center --title "深度系统清理" bash -c "$CMD_CLEAN all; echo; echo '按任意键退出...'; read -n 1 -s -r"
         ;;
     "$OPT_NETWORK")
-        if [[ -n "$NET_TOOL" ]]; then
-            kitty --single-instance --class command-center --title "联网工具" bash -c "$NET_TOOL"
-        fi
+        kitty --single-instance --class command-center --title "$OPT_NETWORK" -e \
+            "${XDG_CONFIG_HOME:-$HOME/.config}/waybar/scripts/select-network-tui.sh"
         ;;
     "$OPT_BLUETOOTH")
         if [[ -n "$BT_TOOL" ]]; then
