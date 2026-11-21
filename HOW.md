@@ -45,7 +45,7 @@ readlink -f ~/.bashrc
 
 只有选中外部包时才需要 AUR helper。默认优先使用已安装的 paru，其次是 yay，可用 `--aur-helper yay` 指定。缺少 helper 时，脚本安装构建依赖，并在临时目录构建 helper。外部包也可能来自自建仓库或手工构建，恢复快照前应核对来源与 PKGBUILD。[ArchWiki 的 AUR 指南](https://wiki.archlinux.org/title/Arch_User_Repository)
 
-选中 `niri` 后，脚本检查会话脚本使用的 `~/.cargo/bin/nirinit`，缺失且 Cargo 可用时安装到该位置。剪贴板工具 niri-clip 需另行安装到 `~/.cargo/bin`。Matugen 可选，准备好壁纸后可手动运行 `bash ~/.config/scripts/matugen-update.sh -f /path/to/wallpaper.jpg`。
+选中 `niri` 后，脚本检查会话脚本使用的 `~/.cargo/bin/nirinit`，缺失且 Cargo 可用时安装到该位置。剪贴板工具 niri-clip 需另行安装到 `~/.cargo/bin`。首次部署为 Fuzzel 和 Mako 创建空的本地配色文件，两者可直接使用内置颜色。需要壁纸配色时运行 `bash ~/.config/scripts/matugen-update.sh -f /path/to/wallpaper.jpg`。
 
 ### 刷新本机快照
 

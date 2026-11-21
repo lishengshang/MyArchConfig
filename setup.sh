@@ -112,6 +112,15 @@ while IFS= read -r -d '' source_dir; do
     fi
 done < <(find "$package" -mindepth 1 -type d -print0)
 
+# Fuzzel 和 Mako 的 include 必须可读。首次生成主题前，空文件让两者使用内置颜色。
+for palette in fuzzel/colors.ini mako/colors.conf; do
+    palette_dir="$HOME/.config/${palette%/*}"
+    target="$HOME/.config/$palette"
+    if [[ ! "$palette_dir" -ef "$package/.config/${palette%/*}" && ! -e "$target" && ! -L "$target" ]]; then
+        : >> "$target"
+    fi
+done
+
 mime_seed="$package/.config/mimeapps.list"
 mime_file="$HOME/.config/mimeapps.list"
 if [[ -f "$mime_seed" && ! "$HOME/.config" -ef "$package/.config" ]]; then

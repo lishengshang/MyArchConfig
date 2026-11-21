@@ -77,6 +77,11 @@ absent "$test_home/.config/niri/colors.kdl"
 absent "$test_home/.config/niri/scripts/__pycache__"
 absent "$test_home/unit-calls"
 settings="$test_home/.config/Code/User/settings.json"
+for palette in fuzzel/colors.ini mako/colors.conf; do
+    [[ -f "$test_home/.config/$palette" && ! -L "$test_home/.config/$palette" ]] || fail "缺少本地配色 $palette"
+    absent "$package/.config/$palette"
+done
+printf '[colors]\n' > "$test_home/.config/fuzzel/colors.ini"
 absent "$package/.config/Code/User/settings.json"
 [[ ! -L "$settings" ]] && cmp "$settings" "$package/.config/Code/User/settings.base.json" || fail 'VS Code 本地副本'
 mime="$test_home/.config/mimeapps.list"
@@ -88,6 +93,7 @@ echo 'personal editor settings' > "$settings"
 run "$setup"
 grep -Fxq 'personal editor settings' "$settings"
 grep -Fxq 'personal association' "$mime"
+grep -Fxq '[colors]' "$test_home/.config/fuzzel/colors.ini"
 mv "$mime" "$fixture/mimeapps.list"
 ln -s "$fixture/mimeapps.list" "$mime"
 run "$setup"
@@ -134,6 +140,8 @@ env -i HOME="$legacy" PATH="$bin:/usr/bin:/bin" REAL_STOW="$real_stow" \
 grep -Fxq personal "$legacy/.config/Code/User/notes"
 absent "$legacy/.config/Code/User/settings.json"
 absent "$legacy/theme-calls"
+absent "$legacy/dotfiles/home/.config/fuzzel/colors.ini"
+absent "$legacy/dotfiles/home/.config/mako/colors.conf"
 
 # 旧安装可能仍有指向当前忽略项的链接。
 ln -s "$package/.config/niri/colors.kdl" "$test_home/.config/niri/colors.kdl"
