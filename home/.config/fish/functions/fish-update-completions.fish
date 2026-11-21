@@ -84,7 +84,7 @@ function fish-update-completions -d "Generate tool-native fish completions"
     for entry in $generators
         set -l parts (string split '|' -- $entry)
         set -l cmd $parts[1]
-        set -l gen_cmd $parts[2]
+        set -l gen_cmd (string split ' ' -- $parts[2])
         set -l mode $parts[3]
 
         # 如果指定了 targets，只处理列表中的
@@ -99,7 +99,7 @@ function fish-update-completions -d "Generate tool-native fish completions"
         end
 
         set -l generated_dir "$XDG_DATA_HOME/fish/generated-completions"
-        mkdir -p "$generated_dir"
+        command mkdir -p -- "$generated_dir"; or return 1
         set -l out_file "$generated_dir/$cmd.fish"
 
         # 已存在且非强制：跳过
@@ -111,41 +111,27 @@ function fish-update-completions -d "Generate tool-native fish completions"
 
         echo -n "  $cmd: "
 
-        switch $mode
-            case stdout
-                if eval $gen_cmd >$out_file.tmp 2>/dev/null
-                    and test -s $out_file.tmp
-                    mv -f $out_file.tmp $out_file
-                    echo "✓ 生成 ("(wc -l < $out_file | string trim)" 行)"
-                    set updated (math $updated + 1)
-                else
-                    rm -f $out_file.tmp
-                    echo "✗ 失败"
-                    set failed (math $failed + 1)
-                end
-            case file
-                # procs 风格：写到当前目录的 <name>.fish
-                set -l prev_dir $PWD
-                cd /tmp
-                if eval $gen_cmd 2>/dev/null
-                    and test -f /tmp/$cmd.fish
-                    mv -f /tmp/$cmd.fish $out_file
-                    echo "✓ 生成 ("(wc -l < $out_file | string trim)" 行)"
-                    set updated (math $updated + 1)
-                else
-                    rm -f /tmp/$cmd.fish
-                    echo "✗ 失败"
-                    set failed (math $failed + 1)
-                end
-                cd $prev_dir
+        set -l work (command mktemp -d -- "$generated_dir/.build.XXXXXXXX"); or return 1
+        set -l pending "$work/$cmd.fish"
+        if test "$mode" = file
+            # procs 写入工作目录内的 procs.fish。
+            command env -C "$work" -- $gen_cmd 2>/dev/null
+        else
+            command $gen_cmd > "$pending" 2>/dev/null
         end
+        set -l result $status
+        if test $result -eq 0; and test -s "$pending"; and command fish --no-config -n "$pending"; and command mv -fT -- "$pending" "$out_file"
+            echo "✓ 生成"
+            set updated (math $updated + 1)
+        else
+            echo "✗ 失败"
+            set failed (math $failed + 1)
+        end
+        command rm -f -- "$pending"
+        command rmdir -- "$work"
     end
 
     echo ""
     echo "汇总: 更新 $updated / 跳过 $skipped / 失败 $failed"
-    echo ""
-    echo "提示:"
-    echo "  - 补全文件懒加载，立即生效（无需重启 fish）"
-    echo "  - 重新生成: fish-update-completions --force"
-    echo "  - 清理孤儿: fish-update-completions --clean"
+    test $failed -eq 0
 end
