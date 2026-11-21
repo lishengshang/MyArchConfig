@@ -7,6 +7,19 @@ waybar
 # 会话快照读取窗口 JSON，Waybar 用 checkupdates 查询官方仓库更新。
 jq
 pacman-contrib
+# 默认状态栏的时钟、网络、蓝牙和音频入口。
+gnome-clocks
+gnome-calendar
+nm-connection-editor
+bluetui
+cava
+playerctl
+pavucontrol
+wireplumber
+libpulse
+pipewire-audio
+pipewire-pulse
+ttf-jetbrains-mono-nerd
 fuzzel
 mako
 awww
