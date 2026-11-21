@@ -1,6 +1,7 @@
 #!/bin/bash
 # 随机下载动漫壁纸并应用 (Mod+Shift+F10)。
 # 依赖 wallpaper-lib.sh (同目录公共库): 锁 / 通知 / 日志 / waypaper 同步 / 主题后处理。
+# wallpaper-dedup.py 用 Python 3 与 ImageMagick 比对文件哈希和视觉指纹。
 # 日志: ~/.local/state/wallpaper/wallpaper.log 记录每个源的尝试与失败原因、
 #   下载摘要 (源/URL/尺寸/大小/哈希)、超分决策与结果、应用与清理 —— 查看用
 #   `tail -f ~/.local/state/wallpaper/wallpaper.log`。
@@ -8,8 +9,7 @@
 # ================= 默认配置 =================
 # 源池: name|url|extractor
 #   extractor 为空 = 直出图源 (url 即图片地址)
-#   extractor 非空 = JSON API 源: 先 curl url, 再用 jq -r extractor 提取图片地址
-#   占位符 (仅 extractor/url 内有效): {{PAGE:N}} = 随机页 1..N, {{RANDOM}} = 随机索引 0..23
+#   extractor 非空 = JSON API 源: jq 输出原图地址，从未下载过的候选中随机选取
 SOURCES=(
     "dmoe|https://www.dmoe.cc/random.php|"
     "paugram|https://api.paugram.com/wallpaper/?source=sina|"
@@ -29,8 +29,8 @@ SOURCES=(
     "suyanw|https://api.suyanw.cn/api/comic/api.php|"
     "jitsu|https://moe.jitsu.top/api/?size=pc|"
     "yande|https://yande.re/post.json?tags=rating:safe+width:%3E=1920+score:%3E=15+order:random&limit=1|.[0].file_url"
-    "wallhaven|https://wallhaven.cc/api/v1/search?categories=010&purity=100&sorting=toplist&topRange=3M&atleast=1920x1080&ratios=16x9,16x10&q=-ai%20art&page={{PAGE:10}}|.data[{{RANDOM}}].path"
-    "wallhaven-hot|https://wallhaven.cc/api/v1/search?categories=010&purity=100&sorting=toplist&topRange=1M&atleast=1920x1080&ratios=16x9,16x10&q=-ai%20art&page={{PAGE:3}}|.data[{{RANDOM}}].path"
+    "wallhaven|https://wallhaven.cc/api/v1/search?categories=010&purity=100&sorting=toplist&topRange=3M&atleast=1920x1080&ratios=16x9,16x10&q=-ai%20art|.data[].path"
+    "wallhaven-hot|https://wallhaven.cc/api/v1/search?categories=010&purity=100&sorting=toplist&topRange=1M&atleast=1920x1080&ratios=16x9,16x10&q=-ai%20art|.data[].path"
 )
 
 # 保底源: 其他源全部失败后再尝试
@@ -59,18 +59,6 @@ FALLBACK_TARGET_WIDTH=2200
 # 图片宽度达到目标宽度的多少百分比才免于超分 (留余量避免小幅放大浪费 GPU)
 UPSCALE_RATIO=90
 
-# 增量哈希去重缓存: "hash  size:mtime  path" 三元组按行存储。
-# 只对 size/mtime 变化的文件重新计算哈希, 避免每次下载前全库扫描 (随图库增长线性变贵)。
-# 覆盖目录内全部非隐藏文件 (含手工放入的精选图), 下载图与它们撞图同样会被去重拦截。
-HASH_CACHE_FILE="$SAVE_DIR/.wall_hashes"
-
-# 超分原图哈希墓碑: 原图被超分产物替换 (删除或重编码覆盖) 后, 其哈希会随文件消失
-# 从 .wall_hashes 淘汰, 同一张图下次再被抽到就绕过了去重。这里持久记录"曾入库过
-# 的原图哈希", 下载去重时与 .wall_hashes 一并比对。墓碑没有对应现存文件, 不能进
-# 按现存文件重建的 .wall_hashes, 故单独成文件; 追加写 + 超限截断最旧的。
-TOMBSTONE_FILE="$SAVE_DIR/.removed_hashes"
-TOMBSTONE_MAX_LINES=5000
-
 # 失败降级: 最多尝试多少个源
 MAX_SOURCE_ATTEMPTS=3
 
@@ -86,6 +74,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && p
 # shellcheck source=wallpaper-lib.sh
 source "$SCRIPT_DIR/wallpaper-lib.sh"
 WALLPAPER_SILENT=$SILENT_MODE
+DEDUP_CMD=(python3 "$SCRIPT_DIR/wallpaper-dedup.py" "$SAVE_DIR")
 
 # ImageMagick 7 优先, 回退 ImageMagick 6
 if command -v magick &> /dev/null; then
@@ -150,10 +139,10 @@ validate_geometry() {
     IMG_WIDTH=0
     IMG_HEIGHT=0
     command -v identify &> /dev/null || return 0
-    dims=$(identify -format "%w %h" "$f" 2>/dev/null)
+    dims=$(identify -format "%w %h" "${f}[0]" 2>/dev/null) || return 1
     w="${dims%% *}"
     h="${dims##* }"
-    [[ "$w" =~ ^[0-9]+$ && "$h" =~ ^[0-9]+$ ]] || return 0
+    [[ "$w" =~ ^[0-9]+$ && "$h" =~ ^[0-9]+$ ]] || return 1
     IMG_WIDTH="$w"
     IMG_HEIGHT="$h"
     [ "$h" -le "$w" ] || return 1
@@ -165,13 +154,14 @@ validate_geometry() {
 # 保证下游 (超分/waypaper/清理/随机切换) 只处理一种格式。转换失败返回 1, 由调用方丢弃。
 # 用法: normalize_to_jpg <path>  -> 返回 0 成功 / 1 失败
 normalize_to_jpg() {
-    local f="$1"
-    [ "$(file --mime-type -b "$f" 2>/dev/null)" = image/jpeg ] && return 0
+    local f="$1" mime tmp
+    mime=$(file --mime-type -b "$f" 2>/dev/null)
+    [[ "$mime" == image/* ]] || return 1
+    [ "$mime" = image/jpeg ] && return 0
     [ -n "$MAGICK_CMD" ] || return 1
-    local tmp="${f%.jpg}.norm.jpg"
-    "$MAGICK_CMD" "$f" -auto-orient -quality 93 "$tmp" 2>/dev/null || return 1
+    tmp="${f%.jpg}.norm.jpg"
+    "$MAGICK_CMD" "${f}[0]" -auto-orient -quality 93 "$tmp" 2>/dev/null || return 1
     mv -f "$tmp" "$f"
-    return 0
 }
 
 # 目标宽度: 优先取当前会话所有显示器的最大物理分辨率 (niri),
@@ -196,14 +186,13 @@ is_low_priority() {
     return 1
 }
 
-# 从源池构造本次尝试顺序 (随机打乱,或把指定源放最前,保底源永远最后)。
-# 尝试顺序分层: 常规源 → 低频源 (LOW_PRIORITY_SOURCES) → 保底源;
+# 从源池构造本次尝试顺序 (随机打乱，或把指定源放最前)。
+# 尝试顺序分层: 常规源 → 低频源 (LOW_PRIORITY_SOURCES)；
 # 低频源仅当常规源填不满 MAX_SOURCE_ATTEMPTS 个尝试预算时才轮得到。
 # 随机模式跳过最近 RECENT_EXCLUDE_COUNT 次用过的源, 避免短时间重复;
 # 若常规池被过滤清空 (源太少或刚好用完一圈), 退化为全随机保证可用性。
-# 输出 stdout: 每行一个 "name|url";返回 1 表示 FORCED_SOURCE 不存在
+# 输出 stdout: 每行一个 "name|url|extractor"；返回 1 表示 FORCED_SOURCE 不存在
 build_source_order() {
-    local fallback_name="${FALLBACK_SOURCE%%|*}"
     local s found="" normal=() low=()
     if [ -n "$FORCED_SOURCE" ]; then
         # -S 可指定池内源, 也可指定保底源 (usage 列出了它)
@@ -225,8 +214,6 @@ build_source_order() {
         done
         printf '%s\n' "${normal[@]}" | shuf
         [ ${#low[@]} -gt 0 ] && printf '%s\n' "${low[@]}" | shuf
-        # 保底源放在最后
-        [ "$fallback_name" != "$FORCED_SOURCE" ] && echo "$FALLBACK_SOURCE"
         return 0
     fi
     # 随机模式: 过滤掉最近用过的源, 常规/低频分层
@@ -248,7 +235,6 @@ build_source_order() {
         printf '%s\n' "${normal[@]}" | shuf
         [ ${#low[@]} -gt 0 ] && printf '%s\n' "${low[@]}" | shuf
     fi
-    echo "$FALLBACK_SOURCE"
     return 0
 }
 
@@ -264,111 +250,122 @@ record_source() {
     mv "$tmp" "$RECENT_SOURCES_FILE"
 }
 
-# 记录一条墓碑哈希 (原图被超分产物替换时调用), 超限截断最旧的
-# 用法: record_tombstone <sha256>
-record_tombstone() {
-    [ -n "$1" ] || return 0
-    printf '%s\n' "$1" >> "$TOMBSTONE_FILE" 2>/dev/null || return 0
-    local n
-    n=$(wc -l < "$TOMBSTONE_FILE" 2>/dev/null) || return 0
-    if [ "$n" -gt "$TOMBSTONE_MAX_LINES" ]; then
-        tail -n "$TOMBSTONE_MAX_LINES" "$TOMBSTONE_FILE" > "${TOMBSTONE_FILE}.tmp" 2>/dev/null \
-            && mv -f "${TOMBSTONE_FILE}.tmp" "$TOMBSTONE_FILE"
-    fi
-}
-
-# 下载结果校验: 依次检查 curl 退出码 / JPG 归一化 / 内容 / 几何 / 重复哈希。
-# 失败时设置全局 DL_ERR (具体原因, 供日志), 成功时清空 DL_ERR 并回填全局 HASH。
-# 几何检查同时回填全局 IMG_WIDTH/IMG_HEIGHT (validate_geometry 既有行为)。
-# 重复哈希比对两处: .wall_hashes (现存图库) + .removed_hashes (被超分替换的原图墓碑)。
 check_download_result() {
-    local curl_exit="$1" f="$2"
-    HASH=""
-    DL_ERR=""
+    local curl_exit="$1" f="$2" image_url="$3"
     if [ "$curl_exit" -ne 0 ]; then
         DL_ERR="curl 退出码 $curl_exit"
+    elif ! RAW_SHA256=$(sha256sum < "$f"); then
+        DL_ERR="无法计算原图 SHA-256"
     elif ! normalize_to_jpg "$f"; then
         DL_ERR="JPG 归一化失败"
     elif ! validate_image "$f"; then
         DL_ERR="无效图片 (过小或非图片内容)"
     elif ! validate_geometry "$f"; then
-        DL_ERR="几何不符 ${IMG_WIDTH}x${IMG_HEIGHT} (竖图或宽度 < $MIN_WIDTH)"
+        DL_ERR="几何不符 ${IMG_WIDTH}x${IMG_HEIGHT} (无法读取、竖图或宽度 < $MIN_WIDTH)"
+    elif WALLPAPER_RECORD=$("${DEDUP_CMD[@]}" check "$f" "${RAW_SHA256%% *}" "$image_url"); then
+        return 0
     else
-        HASH=$(sha256sum "$f" | cut -d' ' -f1)
-        if printf '%s\n' "${HASH_CACHE[@]}" | grep -qFx -- "$HASH" \
-            || { [ -f "$TOMBSTONE_FILE" ] && grep -qFx -- "$HASH" "$TOMBSTONE_FILE"; }; then
-            DL_ERR="重复壁纸 (sha256=${HASH:0:8})"
-        fi
+        DL_ERR="${WALLPAPER_RECORD:-去重检查失败}"
     fi
+    return 1
+}
+
+download_from_source() {
+    local entry="$1" attempt="$2"
+    local name="${entry%%|*}" rest="${entry#*|}"
+    local api_url="${rest%%|*}" extractor="${rest#*|}"
+    local url="$api_url" stable_url="" response candidates
+
+    wallpaper_notify "壁纸" "正在尝试 [$name] $attempt..." "--expire-time=3000"
+    wallpaper_log "source" "尝试 [$name] $attempt"
+
+    if [ -n "$extractor" ]; then
+        if ! command -v jq &> /dev/null; then
+            wallpaper_log "source" "[$name] 跳过: 缺少 jq"
+            return 1
+        fi
+        if ! response=$(curl -Lfgs -A "$USER_AGENT" --connect-timeout 10 -m 30 -- "$api_url"); then
+            wallpaper_log "source" "[$name] 失败: API 请求失败 (api=$api_url)"
+            return 1
+        fi
+        candidates=$(jq -r "($extractor) | strings | select(test(\"^https?://[^[:space:]]+$\"))" \
+            <<< "$response" 2>/dev/null)
+        if [ -z "$candidates" ]; then
+            wallpaper_log "source" "[$name] 失败: API 未返回有效图片地址 (api=$api_url)"
+            return 1
+        fi
+        url=$("${DEDUP_CMD[@]}" pick <<< "$candidates")
+        case $? in
+            0) stable_url="$url" ;;
+            1) wallpaper_log "source" "[$name] 跳过: API 原图地址已下载过"; return 1 ;;
+            *) wallpaper_log "source" "[$name] 失败: 无法查询下载历史"; return 1 ;;
+        esac
+    fi
+
+    curl -Lfgs -A "$USER_AGENT" --connect-timeout 10 -m 120 -o "$RAW_PATH" -- "$url"
+    if ! check_download_result "$?" "$RAW_PATH" "$stable_url"; then
+        wallpaper_log "source" "[$name] 失败: $DL_ERR; url=$url"
+        rm -f "$RAW_PATH"
+        return 1
+    fi
+
+    USED_SOURCE_NAME="$name"
+    SUCCESS_URL="$url"
+}
+
+stop_download_heartbeat() {
+    if [ -n "$NOTIFY_PID" ]; then
+        kill "$NOTIFY_PID" 2>/dev/null
+        wait "$NOTIFY_PID" 2>/dev/null
+        NOTIFY_PID=""
+    fi
+}
+
+cleanup_download() {
+    stop_download_heartbeat
+    rm -rf -- "$WORK_DIR"
 }
 
 # ================= 主逻辑 =================
 
-mkdir -p "$SAVE_DIR"
+mkdir -p "$SAVE_DIR" || exit 1
 
-# 单实例锁: timer 与手动调用并发时, 防止互踩下载文件与 waypaper 配置 (公共库 flock)
+# 同一把锁覆盖定时切换、去重检查、应用和历史写入。
 if ! wallpaper_lock_acquire "wallpaper-switch"; then
     exit 0
 fi
 
-# 日志初始化 (锁内调用保证轮转无并发), 本次运行参数留痕
 wallpaper_log_init
 wallpaper_log "run" "开始: 指定源=${FORCED_SOURCE:-随机} 超分=$ENABLE_UPSCALE 清理=$ENABLE_CLEANUP 静默=$SILENT_MODE 超分工具=${UPSCALE_TOOL:-无}"
 
-# 预加载去重哈希缓存 (增量维护), 用于下载去重。
-# 全局关联数组: HASH_CACHE[path]=hash, SIG_CACHE[path]="size:mtime"。
-# mktemp 失败 (极少见) 时降级为空缓存, 本次对所有文件重算哈希。
-declare -A HASH_CACHE=() SIG_CACHE=()
-NEW_ENTRIES=$(mktemp 2>/dev/null || true)
-load_hash_cache() {
-    local line f sig hash rest
-    [ -f "$HASH_CACHE_FILE" ] || return 0
-    while IFS= read -r line; do
-        [ -n "$line" ] || continue
-        hash="${line%% *}"
-        rest="${line#* }"
-        sig="${rest%% *}"
-        f="${rest#* }"
-        HASH_CACHE["$f"]="$hash"
-        SIG_CACHE["$f"]="$sig"
-    done < "$HASH_CACHE_FILE"
-}
-# 刷新缓存: 对目录内每个非隐藏文件复用旧哈希或重算 (仅 size/mtime 变化才重算),
-# 被清理/删除的文件自然淘汰。结果原子替换缓存文件。
-refresh_hash_cache() {
-    local f sig old hash
-    # 首次调用后临时文件已消耗, 后续调用重新建一个 (结尾还要补登新文件)
-    [ -n "$NEW_ENTRIES" ] || NEW_ENTRIES=$(mktemp 2>/dev/null || true)
-    [ -n "$NEW_ENTRIES" ] || return 0
-    : > "$NEW_ENTRIES"
-    while IFS= read -r -d '' f; do
-        sig=$(stat -c '%s:%Y' "$f" 2>/dev/null) || continue
-        old="${SIG_CACHE[$f]:-}"
-        if [ "$old" = "$sig" ] && [ -n "${HASH_CACHE[$f]:-}" ]; then
-            printf '%s %s %s\n' "${HASH_CACHE[$f]}" "$sig" "$f" >> "$NEW_ENTRIES"
-        else
-            hash=$(sha256sum "$f" | cut -d' ' -f1)
-            printf '%s %s %s\n' "$hash" "$sig" "$f" >> "$NEW_ENTRIES"
-            HASH_CACHE["$f"]="$hash"
-            SIG_CACHE["$f"]="$sig"
-        fi
-    done < <(find "$SAVE_DIR" -maxdepth 1 -type f ! -name '.*' -print0 2>/dev/null)
-    mv -f "$NEW_ENTRIES" "$HASH_CACHE_FILE" 2>/dev/null || rm -f "$NEW_ENTRIES"
-    NEW_ENTRIES=""
-}
-trap 'rm -f "$NEW_ENTRIES"' EXIT
-load_hash_cache
-refresh_hash_cache
+if ! SOURCE_ORDER=$(build_source_order); then
+    echo "错误: 未知源 '$FORCED_SOURCE'" >&2
+    wallpaper_log "run" "失败: 未知源 '$FORCED_SOURCE'"
+    echo "可用源: ${SOURCES[*]//|*/ }" >&2
+    wallpaper_notify "壁纸错误" "未知图源: $FORCED_SOURCE" "--urgency=critical"
+    exit 1
+fi
 
-# 统一 JPG: 下载内容先重编码, 文件名后缀与真实格式始终一致
-RAW_PATH="${SAVE_DIR}/wall_$(date +%s%N)_$$.jpg"
+if ! command -v python3 >/dev/null; then
+    wallpaper_log "run" "失败: 去重检查需要 Python 3"
+    wallpaper_notify "壁纸错误" "去重检查需要 Python 3" "--urgency=critical"
+    exit 1
+fi
 
+# 在隐藏目录里下载、转换和超分，完成后再移进图库。
+WORK_DIR=$(mktemp -d "$SAVE_DIR/.wallpaper-download.XXXXXX") || exit 1
+NOTIFY_PID=""
+trap cleanup_download EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+RAW_PATH="$WORK_DIR/source.jpg"
 USER_AGENT="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-# --- 1. 下载模块 (带心跳通知 + 多源降级) ---
+# --- 1. 下载模块 ---
 
 if [ "$SILENT_MODE" = false ]; then
     (
+        exec 9>&-
         sleep 8
         while true; do
             notify-send "壁纸" "壁纸下载仍在进行中..." --expire-time=5000 --icon=drive-harddisk --replace-id=999
@@ -376,133 +373,42 @@ if [ "$SILENT_MODE" = false ]; then
         done
     ) &
     NOTIFY_PID=$!
-else
-    NOTIFY_PID=""
 fi
-
 wallpaper_notify "壁纸" "正在下载壁纸..." "--expire-time=5000"
 
-# 构造源尝试顺序
-SOURCE_ORDER=$(build_source_order)
-if [ $? -ne 0 ]; then
-    echo "错误: 未知源 '$FORCED_SOURCE'" >&2
-    wallpaper_log "run" "失败: 未知源 '$FORCED_SOURCE'"
-    echo "可用源: ${SOURCES[*]//|*/ }" >&2
-    wallpaper_notify "壁纸错误" "未知图源: $FORCED_SOURCE" "--urgency=critical"
-    exit 1
-fi
 ATTEMPT_COUNT=0
-DOWNLOAD_OK=false
 USED_SOURCE_NAME=""
-SUCCESS_URL=""
-SUCCESS_HASH=""
 
-# 依次尝试,最多 MAX_SOURCE_ATTEMPTS 个源,首个成功即用
 while IFS= read -r entry; do
     [ -z "$entry" ] && continue
+    [ "$ATTEMPT_COUNT" -ge "$MAX_SOURCE_ATTEMPTS" ] && break
     ATTEMPT_COUNT=$((ATTEMPT_COUNT + 1))
-    if [ "$ATTEMPT_COUNT" -gt "$MAX_SOURCE_ATTEMPTS" ]; then
+    if download_from_source "$entry" "($ATTEMPT_COUNT/$MAX_SOURCE_ATTEMPTS)"; then
         break
     fi
-
-    SRC_NAME="${entry%%|*}"
-    SRC_REST="${entry#*|}"
-    SRC_URL="${SRC_REST%%|*}"
-    SRC_EXTRACT=""
-    [ "$SRC_REST" != "$SRC_URL" ] && SRC_EXTRACT="${SRC_REST#*|}"
-
-    wallpaper_notify "壁纸" "正在尝试 [$SRC_NAME] ($ATTEMPT_COUNT/$MAX_SOURCE_ATTEMPTS)..." "--expire-time=3000"
-    wallpaper_log "source" "尝试 [$SRC_NAME] ($ATTEMPT_COUNT/$MAX_SOURCE_ATTEMPTS)"
-
-    DOWNLOAD_URL="$SRC_URL"
-    if [ -n "$SRC_EXTRACT" ]; then
-        if ! command -v jq &> /dev/null; then
-            echo "跳过 [$SRC_NAME]: 缺少 jq" >&2
-            wallpaper_log "source" "[$SRC_NAME] 跳过: 缺少 jq"
-            rm -f "$RAW_PATH"
-            continue
-        fi
-        wallpaper_notify "壁纸" "正在查询 [$SRC_NAME] API..." "--expire-time=3000"
-        API_URL="$SRC_URL"
-        P_SPEC=$(printf '%s' "$API_URL" | sed -n 's/.*{{PAGE:\([0-9]*\)}}.*/\1/p')
-        [ -n "$P_SPEC" ] && API_URL=$(printf '%s' "$API_URL" | sed "s|{{PAGE:$P_SPEC}}|$((RANDOM % P_SPEC + 1))|")
-        EXPR="$SRC_EXTRACT"
-        case "$EXPR" in
-            *'{{RANDOM}}'*) EXPR=$(printf '%s' "$EXPR" | sed "s|{{RANDOM}}|$((RANDOM % 24))|") ;;
-        esac
-        DOWNLOAD_URL=$(curl -L -f -s -A "$USER_AGENT" --connect-timeout 10 -m 30 "$API_URL" | jq -r "$EXPR" 2>/dev/null)
-        case "$DOWNLOAD_URL" in
-            http*) ;;
-            *) wallpaper_log "source" "[$SRC_NAME] 失败: API 未返回有效图片地址 (api=$API_URL)"; rm -f "$RAW_PATH"; continue ;;
-        esac
-    fi
-
-    curl -L -f -s -A "$USER_AGENT" --connect-timeout 10 -m 120 -o "$RAW_PATH" "$DOWNLOAD_URL"
-    CURL_EXIT=$?
-    check_download_result "$CURL_EXIT" "$RAW_PATH"
-
-    if [ -z "$DL_ERR" ]; then
-        DOWNLOAD_OK=true
-        USED_SOURCE_NAME="$SRC_NAME"
-        SUCCESS_URL="$DOWNLOAD_URL"
-        SUCCESS_HASH="$HASH"
-        record_source "$SRC_NAME"
-        break
-    fi
-
-    wallpaper_log "source" "[$SRC_NAME] 失败: $DL_ERR; url=$DOWNLOAD_URL"
-    rm -f "$RAW_PATH"
 done <<< "$SOURCE_ORDER"
 
-# 保底源: 主循环只尝试前 MAX_SOURCE_ATTEMPTS 个, fallback 排在最后轮不到,
-# 必须在循环结束后单独尝试
-if [ "$DOWNLOAD_OK" = false ] && [ -n "$FALLBACK_SOURCE" ]; then
-    FALLBACK_NAME="${FALLBACK_SOURCE%%|*}"
-    FALLBACK_REST="${FALLBACK_SOURCE#*|}"
-    FALLBACK_URL="${FALLBACK_REST%%|*}"
-    wallpaper_notify "壁纸" "正在尝试保底源 [$FALLBACK_NAME]..." "--expire-time=3000"
-    wallpaper_log "source" "尝试保底源 [$FALLBACK_NAME]"
-
-    curl -L -f -s -A "$USER_AGENT" --connect-timeout 10 -m 120 -o "$RAW_PATH" "$FALLBACK_URL"
-    CURL_EXIT=$?
-    check_download_result "$CURL_EXIT" "$RAW_PATH"
-
-    if [ -z "$DL_ERR" ]; then
-        DOWNLOAD_OK=true
-        USED_SOURCE_NAME="$FALLBACK_NAME"
-        SUCCESS_URL="$FALLBACK_URL"
-        SUCCESS_HASH="$HASH"
-    else
-        wallpaper_log "source" "保底源 [$FALLBACK_NAME] 失败: $DL_ERR; url=$FALLBACK_URL"
-        rm -f "$RAW_PATH"
-    fi
+FALLBACK_NAME="${FALLBACK_SOURCE%%|*}"
+if [ -z "$USED_SOURCE_NAME" ] && [ "$FORCED_SOURCE" != "$FALLBACK_NAME" ]; then
+    download_from_source "$FALLBACK_SOURCE" "(保底)"
 fi
+stop_download_heartbeat
 
-# 文件名附带源名 (wall_<source>_<ts>.jpg): 日后从文件名即可判断哪些图源产出可用壁纸。
-# 后续超分/去重/清理均基于 RAW_PATH 变量与 wall_* 通配符, 重命名不影响它们。
-if [ "$DOWNLOAD_OK" = true ] && [ -n "$USED_SOURCE_NAME" ]; then
-    NAMED_PATH="${SAVE_DIR}/wall_${USED_SOURCE_NAME}_$(date +%s%N)_$$.jpg"
-    if mv -f "$RAW_PATH" "$NAMED_PATH" 2>/dev/null; then
-        RAW_PATH="$NAMED_PATH"
-    fi
-    # 下载成功摘要: 一行回答 "哪张图 / 哪个源 / 什么参数" (尺寸取自 validate_geometry 回填)
-    wallpaper_log "source" "成功: 源=$USED_SOURCE_NAME 文件=$(basename "$RAW_PATH")" \
-        "尺寸=${IMG_WIDTH}x${IMG_HEIGHT} 大小=$(numfmt --to=iec --suffix=B "$(wc -c < "$RAW_PATH")")" \
-        "sha256=${SUCCESS_HASH:0:8} url=$SUCCESS_URL"
-fi
-
-# 下载结束,杀掉心跳通知进程
-if [ -n "$NOTIFY_PID" ]; then
-    kill "$NOTIFY_PID" 2>/dev/null
-    wait "$NOTIFY_PID" 2>/dev/null
-fi
-
-if [ "$DOWNLOAD_OK" = false ]; then
-    wallpaper_log "run" "失败: $MAX_SOURCE_ATTEMPTS 次尝试 + 保底源均未成功"
-    wallpaper_notify "壁纸错误" "所有图源在 $MAX_SOURCE_ATTEMPTS 次尝试后均失败" "--urgency=critical"
-    rm -f "$RAW_PATH"
+if [ -z "$USED_SOURCE_NAME" ]; then
+    wallpaper_log "run" "失败: 本轮未找到合格的新壁纸"
+    wallpaper_notify "壁纸错误" "本轮未找到合格的新壁纸" "--urgency=critical"
     exit 1
 fi
+
+NAMED_PATH="$WORK_DIR/wall_${USED_SOURCE_NAME}_$(date +%s%N)_$$.jpg"
+if ! mv -- "$RAW_PATH" "$NAMED_PATH"; then
+    wallpaper_log "source" "失败: 无法重命名下载文件"
+    exit 1
+fi
+RAW_PATH="$NAMED_PATH"
+wallpaper_log "source" "成功: 源=$USED_SOURCE_NAME 文件=$(basename "$RAW_PATH")" \
+    "尺寸=${IMG_WIDTH}x${IMG_HEIGHT} 大小=$(numfmt --to=iec --suffix=B "$(wc -c < "$RAW_PATH")")" \
+    "sha256=${RAW_SHA256:0:8} url=$SUCCESS_URL"
 
 # --- 2. 智能超分模块 (目标宽度 = 显示器实际分辨率) ---
 
@@ -554,16 +460,6 @@ if [ "$ENABLE_UPSCALE" = true ] && [ -n "$UPSCALE_TOOL" ]; then
         fi
 
         if [ "$UPSCALE_OK" = true ]; then
-            # 超分产物替代原图时必须删除原图, 否则库里会同时留下
-            # 原图与超分版两张内容相同的照片 (用户视角即“重复壁纸”)。
-            # 覆盖两种路径: 直出 jpg / PNG 转码失败退回 PNG。
-            if [ "$FINAL_PATH" != "$RAW_PATH" ]; then
-                rm -f "$RAW_PATH"
-            fi
-            # 原图字节已随超分消失 (直出 jpg 被删 / 转码路径被重编码覆盖),
-            # 把原图哈希记入墓碑, 否则下次同一张图再被抽到时
-            # .wall_hashes 已无原图哈希, 去重会漏放。
-            record_tombstone "$SUCCESS_HASH"
             wallpaper_log "upscale" "成功: ${IMG_WIDTH}x${IMG_HEIGHT} → $((IMG_WIDTH * 2))x$((IMG_HEIGHT * 2)), 产物 $(basename "$FINAL_PATH")"
             MSG_EXTRA="$MSG_EXTRA (已超分 2x)"
         else
@@ -590,13 +486,28 @@ fi
 
 # --- 3. 应用模块 ---
 
+PUBLISH_PATH="$SAVE_DIR/${FINAL_PATH##*/}"
+if ! mv -- "$FINAL_PATH" "$PUBLISH_PATH"; then
+    wallpaper_log "apply" "失败: 无法写入壁纸目录"
+    wallpaper_notify "壁纸错误" "无法写入壁纸目录" "--urgency=critical"
+    exit 1
+fi
+FINAL_PATH="$PUBLISH_PATH"
+
 if ! awww img "$FINAL_PATH" --transition-duration 2 --transition-type center --transition-fps 60; then
     wallpaper_log "apply" "失败: awww 错误, 已删除本次下载 ($(basename "$FINAL_PATH"))"
     wallpaper_notify "壁纸错误" "awww 应用壁纸失败" "--urgency=critical"
     # 清理本次下载的文件, 避免残留
-    rm -f "$RAW_PATH"
-    [ "$FINAL_PATH" != "$RAW_PATH" ] && rm -f "$FINAL_PATH"
+    rm -f "$FINAL_PATH"
     exit 1
+fi
+
+# 应用成功才记历史。原图被超分替换或旧文件被清理后，仍能识别下载过的图片。
+if ! "${DEDUP_CMD[@]}" remember "$WALLPAPER_RECORD"; then
+    wallpaper_log "dedup" "已应用壁纸，历史写入失败"
+fi
+if [ "$USED_SOURCE_NAME" != "$FALLBACK_NAME" ]; then
+    record_source "$USED_SOURCE_NAME"
 fi
 
 # 同步 waypaper 状态 (公共库): 本脚本绕过 waypaper 直接调用 awww,
@@ -610,9 +521,6 @@ wallpaper_log "apply" "成功: $(basename "$FINAL_PATH")"
 # 颜色提取和模糊背景生成统一交给异步 worker (公共库)，避免切换快捷键等待
 # ImageMagick，也避免与 waypaper 的 post_command 重复执行。
 wallpaper_run_post_command
-
-# 超分产物是新文件, 补登到哈希缓存, 下次下载去重时不再重算全库。
-refresh_hash_cache
 
 (
     # 动态清理逻辑: 保留最近 KEEP_COUNT 张,按修改时间倒序
