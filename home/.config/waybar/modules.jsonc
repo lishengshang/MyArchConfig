@@ -361,8 +361,8 @@
     "format": "󰅍",
     "on-click": "niri msg action spawn -- \"$HOME/.cargo/bin/niri-clip\" tui",
     "on-click-middle": "systemctl --user restart niri-clip",
-    "on-click-right": "sh -c 'exec $HOME/.cargo/bin/niri-clip wipe'",
-    "tooltip-format": "左键：打开剪贴板 \n右键：清空历史\n中键：重启服务"
+    "on-click-right": "~/.config/waybar/scripts/confirm-clipboard-wipe.sh",
+    "tooltip-format": "左键：打开剪贴板 \n右键：确认清空历史\n中键：重启服务"
   },
   // 壁纸切换
   "custom/wallpapers": {
