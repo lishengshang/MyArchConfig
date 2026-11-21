@@ -37,11 +37,13 @@ jobs:
         run: |
           tests/bash/startup.sh
           tests/zsh/offline.sh
+          tests/shell/init-cache.sh
           tests/git/auto-commit.sh
 
       - name: Test Niri sessions, Waybar updates and Mako clipboard actions
         run: |
           tests/niri/session.sh
+          tests/niri/hotkeys.sh
           python3 tests/waybar/updates.py
           tests/mako/copy.sh
 
@@ -58,6 +60,8 @@ jobs:
       - name: Test shell, editor and theme startup
         run: |
           tests/fish/startup.sh
+          tests/fish/lazy-completions.sh
+          tests/fish/generate-completions.sh
           tests/nvim/startup.sh
           python3 tests/config/theme.py
 
