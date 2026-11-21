@@ -45,6 +45,8 @@ jobs:
           tests/niri/session.sh
           tests/niri/hotkeys.sh
           python3 tests/waybar/updates.py
+          python3 tests/waybar/cava.py
+          python3 tests/waybar/menus.py
           tests/mako/copy.sh
 
   desktop-validate:
