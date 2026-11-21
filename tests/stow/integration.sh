@@ -8,7 +8,10 @@ test_home="$fixture/user home"
 checkout="$test_home/dotfiles"
 bin="$fixture/bin"
 mkdir -p "$checkout" "$bin"
-git -C "$repo" ls-files -z -- home | tar -C "$repo" --null -T - -cf - | tar -C "$checkout" -xf -
+git -C "$repo" ls-files -z --cached --others --exclude-standard -- home |
+    while IFS= read -r -d '' path; do
+        if [[ -f "$repo/$path" || -L "$repo/$path" ]]; then printf '%s\0' "$path"; fi
+    done | tar -C "$repo" --null -T - -cf - | tar -C "$checkout" -xf -
 cp -- "$repo"/{setup.sh,uninstall.sh,systemd-user-units.txt} "$checkout"
 git init -q --template='' "$checkout"
 
@@ -65,9 +68,22 @@ if grep -Fq 'enable --now dotfiles-autocommit.service' "$fixture/preview"; then 
 absent "$test_home/.config"
 absent "$test_home/unit-calls"
 
+retired=.config/zsh/completions/_opencode
+foreign_link=.config/fish/completions/opencode.fish
+old_watcher=.config/niri/scripts/auto-update-cache.sh
+mkdir -p "$test_home/${retired%/*}" "$test_home/${foreign_link%/*}" "$test_home/${old_watcher%/*}"
+ln -sr "$package/$retired" "$test_home/$retired"
+ln -s "$fixture/personal-missing" "$test_home/$foreign_link"
+echo personal > "$test_home/$old_watcher"
+run "$setup" --dry-run > "$fixture/preview" 2>&1
+grep -Fq "$test_home/$retired" "$fixture/preview"
+[[ -L "$test_home/$retired" ]]
 run "$setup"
+absent "$test_home/$retired"
+[[ $(readlink "$test_home/$foreign_link") == "$fixture/personal-missing" ]]
+grep -Fxq personal "$test_home/$old_watcher"
 for path in .zshenv .bashrc .bash_profile .bash_logout .config/niri/config.kdl \
-    .config/waybar/config.jsonc .config/Code/User/settings.base.json \
+    .config/waybar/config.jsonc .config/waybar/fallback.css .config/Code/User/settings.base.json \
     .config/systemd/user/dotfiles-autocommit.timer; do
     [[ -L "$test_home/$path" && "$test_home/$path" -ef "$package/$path" ]] || fail "$path"
 done

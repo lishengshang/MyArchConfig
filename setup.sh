@@ -86,11 +86,29 @@ if ! command -v stow >/dev/null; then
     fi
 fi
 
+prune_retired_links() {
+    local path link destination
+    for path in .config/fish/completions/opencode.fish .config/zsh/completions/_opencode \
+                .config/niri/scripts/auto-update-cache.sh; do
+        link="$HOME/$path"
+        [[ -L "$link" && ! -e "$link" ]] || continue
+        destination=$(readlink -- "$link")
+        [[ $destination == /* ]] || destination="${link%/*}/$destination"
+        [[ $(realpath -ms -- "$destination") == "$(realpath -ms -- "$package/$path")" ]] || continue
+        if $DRY_RUN; then
+            echo "[dry-run] 清理仓库旧链接 $link"
+        else
+            rm -- "$link"
+        fi
+    done
+}
+
 stow_args=(--no-folding -d "$DOTFILES_DIR" -t "$HOME")
 if $DRY_RUN; then
     if command -v stow >/dev/null; then
         stow --simulate --verbose "${stow_args[@]}" home
     fi
+    prune_retired_links
     for unit in "${units_to_enable[@]}"; do
         echo "[dry-run] systemctl --user enable --now $unit"
     done
@@ -101,6 +119,7 @@ if ! stow "${stow_args[@]}" home; then
     echo '请比对并备份 Stow 列出的冲突文件，再运行 setup.sh --dry-run。' >&2
     exit 1
 fi
+prune_retired_links
 
 # 旧版 Stow 可能把整个目录链接进仓库。原地保留旧链接和其中的本地数据。
 folded_dir=
