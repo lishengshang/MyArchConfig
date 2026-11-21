@@ -28,25 +28,25 @@ if ! command -v pkill >/dev/null 2>&1 || ! command -v pgrep >/dev/null 2>&1; the
     exit 0                      # 不失败：关机流程不应被这个钩子阻挡
 fi
 
-if ! pgrep -x nirinit >/dev/null 2>&1; then
+if ! pgrep -u "$UID" -x nirinit >/dev/null 2>&1; then
     echo "nirinit 未在运行，无需收尾保存（快照保持上一次的内容）"
     exit 0
 fi
 
 # 在 niri 仍存活时让 nirinit 走它的正常收尾路径
-pkill -x nirinit 2>/dev/null || true
+pkill -u "$UID" -x nirinit 2>/dev/null || true
 for _ in $(seq 1 25); do                 # 正常 SIGTERM：最多等 5s
-    pgrep -x nirinit >/dev/null 2>&1 || break
+    pgrep -u "$UID" -x nirinit >/dev/null 2>&1 || break
     sleep 0.2
 done
-if pgrep -x nirinit >/dev/null 2>&1; then
-    pkill -9 -x nirinit 2>/dev/null || true
+if pgrep -u "$UID" -x nirinit >/dev/null 2>&1; then
+    pkill -9 -u "$UID" -x nirinit 2>/dev/null || true
     for _ in $(seq 1 15); do             # 强杀后最多再等 3s
-        pgrep -x nirinit >/dev/null 2>&1 || break
+        pgrep -u "$UID" -x nirinit >/dev/null 2>&1 || break
         sleep 0.2
     done
 fi
-if pgrep -x nirinit >/dev/null 2>&1; then
+if pgrep -u "$UID" -x nirinit >/dev/null 2>&1; then
     echo "无法停止 nirinit，收尾保存未完成；快照保持上一次的内容" >&2
     exit 0                      # 仍然不失败：这是关机钩子
 fi

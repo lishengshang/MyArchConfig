@@ -99,19 +99,19 @@ echo "快照共 ${TOTAL} 个窗口，其中已在运行 ${ALREADY} 个，将恢�
 # ── 停掉旧的 nirinit，并确认真的退出了 ─────────────────────────────────────
 # 必须在写入 session.json 之前完成：旧实例收到 SIGTERM 时会做最后一次保存，
 # 把【当前】窗口状态写进 session.json，会覆盖掉我们准备恢复的过滤结果。
-pkill -x nirinit 2>/dev/null || true
+pkill -u "$UID" -x nirinit 2>/dev/null || true
 for _ in $(seq 1 25); do                 # 正常 SIGTERM：最多等 5s
-    pgrep -x nirinit >/dev/null 2>&1 || break
+    pgrep -u "$UID" -x nirinit >/dev/null 2>&1 || break
     sleep 0.2
 done
-if pgrep -x nirinit >/dev/null 2>&1; then
-    pkill -9 -x nirinit 2>/dev/null || true
+if pgrep -u "$UID" -x nirinit >/dev/null 2>&1; then
+    pkill -9 -u "$UID" -x nirinit 2>/dev/null || true
     for _ in $(seq 1 15); do             # 强杀后最多再等 3s
-        pgrep -x nirinit >/dev/null 2>&1 || break
+        pgrep -u "$UID" -x nirinit >/dev/null 2>&1 || break
         sleep 0.2
     done
 fi
-if pgrep -x nirinit >/dev/null 2>&1; then
+if pgrep -u "$UID" -x nirinit >/dev/null 2>&1; then
     notify-send "nirinit" "无法停止旧的 nirinit 实例，已中止恢复" --urgency=critical 2>/dev/null || true
     echo "旧 nirinit 实例仍在运行，中止以避免双实例同时写会话文件" >&2
     exit 1
