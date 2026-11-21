@@ -28,7 +28,7 @@
 | 2 | ~~[x] P15-3 按负责人选择保留中栏常驻壁纸按钮和三个直接点击操作~~ — Codex Desktop / waybar-layout-1121，2026-11-21 | 实机可见，位于截图与剪贴板之间。左键打开 Waypaper，右键随机切换，中键运行随机壁纸下载脚本。三个绑定经替身验证，JSONC 校验通过 |
 | 3 | ~~[x] P15-4 测量 Waybar 更新模块的空闲检查和到期查询开销~~ — Codex Desktop / waybar-updates-1121，2026-11-21 | 负责人选择沿用 60 秒间隔。实机与隔离对照见下表，中键刷新、两种包数据库变更、离线缓存和下一轮重试通过 |
 | 4 | ~~[x] P15-5 修复本机 pacman 包事务后的 Waybar 即时刷新~~ — Codex Desktop / waybar-updates-1121，2026-11-21 | 三类包事务均通过隔离验证。系统钩子已安装并与仓库逐字节一致，当前桌面实测约 68 毫秒唤醒，4.36 秒写入新缓存 |
-| 5 | 在现有隐私模块增加录音提示，用本机 Cava 的流验证过滤条件 | 麦克风被应用采集时显示、结束后隐藏，播放音乐时频谱不会触发录音提示 |
+| 5 | ~~[x] P15-7 实测 Waybar 对普通麦克风录音和 Cava 频谱采集的识别~~ — Codex Desktop / waybar-privacy-1121，2026-11-21 | 当前栏只提示屏幕共享。临时开启 `audio-in` 后 Cava 会点亮图标，按节点名过滤 `cava` 后，实际麦克风录音仍能点亮图标 |
 
 Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互。Waybar 0.16 的隐私模块文档列出了音频采集及按流名称过滤的配置。[Omarchy 抽屉配置](https://github.com/basecamp/omarchy/blob/master/config/waybar/config.jsonc#L129-L136) · [Waybar 隐私模块](https://github.com/Alexays/Waybar/blob/0.16.0/man/waybar-privacy.5.scd)
 
@@ -52,6 +52,23 @@ Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互
 已将钩子安装到 `pacman-conf HookDir` 返回的系统目录，`cmp` 确认与仓库源文件一致，属主为 `root:root`，权限为 `0644`。在当前桌面执行已安装钩子的通知命令，缓存仍有效时，更新进程约 68 毫秒醒来，运行 `checkupdates` 和 `paru`，4.36 秒后写入新结果。60 秒轮询继续运行，Waybar 主进程和内屏顶层栏均正常。
 
 仓库根目录下可运行 `sudo install -o root -g root -m 0644 -- home/.config/waybar/scripts/waybar-updates-refresh.hook /etc/pacman.d/hooks/` 同步系统钩子。pacman 下次包事务会读取该文件。
+
+### P15-7 麦克风提示实测
+
+Waybar 0.16.0 的正式栏只启用 `screenshare`。在私有虚拟输出运行同版本 Waybar，对照三种配置的 GTK 图标及容器可见性，并用 `pw-dump` 核对活动采集流的上游。实机测试用 `pw-record` 采集内置麦克风两秒，音频只计数字节后丢弃。单独录音和空闲场景另用独立 PipeWire 会话、虚拟音源和 `parec` 验证。
+
+| 场景 | 当前配置 | 增加 `audio-in` | 增加 `audio-in` 并过滤 `cava` |
+|---|---|---|---|
+| 空闲，或单独录音结束 | 隐藏 | 隐藏 | 隐藏 |
+| 只有 Cava 读取播放输出（实机） | 隐藏 | 显示 | 隐藏 |
+| 只有录音程序采集（独立会话） | 隐藏 | 显示 | 显示 |
+| 内置麦克风录音，Cava 同时运行（实机） | 隐藏 | 显示 | 显示 |
+| 麦克风录音结束，Cava 继续运行（实机） | 隐藏 | 仍显示 | 隐藏，过渡结束后容器收起 |
+| 其他程序 `parec` 录制播放输出（独立会话） | 隐藏 | 显示 | 显示 |
+
+本机 Cava 的 `node.name` 为 `cava`。它从输出设备的监听端口取样，设置了 `stream.capture.sink=true`，没有设置 `stream.monitor`。Waybar 默认的 `ignore-monitor` 检查后一个属性。要保留原生音频采集提示并排除频谱，可在 `privacy.ignore` 精确匹配 `{"type":"audio-in","name":"cava"}`。其他程序录制电脑播放声音时仍可触发提示。[Waybar 0.16.0 文档](https://github.com/Alexays/Waybar/blob/0.16.0/man/waybar-privacy.5.scd) · [过滤逻辑](https://github.com/Alexays/Waybar/blob/0.16.0/src/modules/privacy/privacy.cpp#L119-L145)
+
+本轮分批清单仅含 `MAINTENANCE_PLAN.md` 的 P15-7 记录，建议提交 `docs(maintenance): 记录麦克风与频谱采集提示实测（P15-7）`。验证覆盖实机三阶段、隔离会话四种状态和 `git diff --check`。
 
 ### P15-2 至 P15-5 分批提交清单
 
