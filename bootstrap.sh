@@ -59,6 +59,7 @@ packages_dir="$dotfiles_dir/packages"
 native_files=()
 foreign_files=()
 snapshot_fd=
+snapshot_excludes=/dev/null
 if $snapshot; then
     if [[ -d "$packages_dir" ]]; then
         exec {snapshot_fd}<"$packages_dir"
@@ -71,6 +72,7 @@ if $snapshot; then
     [[ -r "$foreign_list" ]] || foreign_list="$dotfiles_dir/foreign-pkglist.txt"
     native_files+=("$native_list")
     foreign_files+=("$foreign_list")
+    if [[ -f "$packages_dir/snapshot.exclude" ]]; then snapshot_excludes="$packages_dir/snapshot.exclude"; fi
 fi
 for profile in "${profiles[@]}"; do
     native_files+=("$packages_dir/$profile.txt")
@@ -82,14 +84,17 @@ done
 # 先完整读取两类清单，避免因清单缺失而只安装一半。
 collect_packages() {
     (( $# )) || return 0
-    awk '{
+    awk -v exclusions="$snapshot_excludes" -v native="${native_list:-}" -v foreign="${foreign_list:-}" '{
         sub(/#.*/, "")
         if (NF > 1 || $1 ~ /^-/) {
             printf "无效的包名: %s:%d\n", FILENAME, FNR > "/dev/stderr"
             exit 1
         }
-        if (NF && !seen[$1]++) print $1
-    }' "$@"
+        if (!NF) next
+        if (FILENAME == exclusions) { skipped[$1] = 1; next }
+        if ((FILENAME == native || FILENAME == foreign) && $1 in skipped) next
+        if (!seen[$1]++) print $1
+    }' "$snapshot_excludes" "$@"
 }
 
 native_text=$(collect_packages "${native_files[@]}")

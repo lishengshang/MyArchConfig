@@ -9,10 +9,11 @@ packages="$test_home/dotfiles/packages"
 bin="$test_home/bin"
 mkdir -p "$packages/aur" "$bin" "$fixture/builds"
 cp "$repo/packages/core.txt" "$packages/core.txt"
+cp "$repo/packages/snapshot.exclude" "$packages/snapshot.exclude"
 printf 'git\nniri\n' > "$packages/niri.txt"
 echo 'reviewed-aur' > "$packages/aur/niri.txt"
-printf '# native\nsnapshot-native\ngit\n' > "$packages/pkglist.generated.txt"
-echo 'snapshot-foreign' > "$packages/foreign-pkglist.generated.txt"
+printf '# native\nsnapshot-native\nopencode\ngit\n' > "$packages/pkglist.generated.txt"
+printf 'snapshot-foreign\nopencode\n' > "$packages/foreign-pkglist.generated.txt"
 for tool in bash awk mktemp rm ln flock; do ln -s "$(command -v "$tool")" "$bin/$tool"; done
 cat > "$bin/sudo" <<'MOCK'
 #!/bin/sh
@@ -51,10 +52,16 @@ grep -Fxq 'pacman -S --needed --noconfirm git stow zsh fish fzf' "$test_home/cal
 run --snapshot --dry-run > "$fixture/plan"
 grep -Fxq '[dry-run] pacman -S --needed snapshot-native git' "$fixture/plan"
 grep -Fq 'snapshot-foreign' "$fixture/plan"
+if grep -Fqw opencode "$fixture/plan"; then fail '快照恢复包含已排除的软件包'; fi
 run --snapshot --profile core --dry-run > "$fixture/plan"
 grep -Fxq '[dry-run] pacman -S --needed snapshot-native git stow zsh fish fzf' "$fixture/plan"
 
-rm -- "$packages"/*.generated.txt "$test_home/calls"
+mv -- "$packages/pkglist.generated.txt" "$test_home/dotfiles/pkglist.txt"
+mv -- "$packages/foreign-pkglist.generated.txt" "$test_home/dotfiles/foreign-pkglist.txt"
+run --snapshot --dry-run > "$fixture/plan"
+grep -Fxq '[dry-run] pacman -S --needed snapshot-native git' "$fixture/plan"
+if grep -Fqw opencode "$fixture/plan"; then fail '旧版快照恢复包含已排除的软件包'; fi
+rm -- "$test_home/dotfiles/"{pkglist,foreign-pkglist}.txt "$test_home/calls"
 run --profile=core,niri --dry-run > "$fixture/plan"
 grep -Fxq '[dry-run] pacman -S --needed git stow zsh fish fzf niri' "$fixture/plan"
 grep -Fq 'reviewed-aur' "$fixture/plan"
