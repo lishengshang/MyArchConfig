@@ -205,30 +205,30 @@
     ]
   },
   "custom/wlogout": {
-    "tooltip-format": "左键：关机",
+    "tooltip-format": "左键：打开电源菜单",
     "format": "󰐥",
-    "on-click": "choice=$(printf '%s\\n' '否' '是' | fuzzel --dmenu --prompt '确定要关机吗？ ' --lines 2); [ \"$choice\" = '是' ] && notify-send '关机中...' && systemctl poweroff",
+    "on-click": "niri msg action spawn -- ~/.config/niri/scripts/powermenu",
     "on-scroll-up": "true",
     "on-scroll-down": "true"
   },
   "custom/lockscreen": {
     "tooltip-format": "左键：锁屏",
     "format": "",
-    "on-click": "~/.config/niri/scripts/lock-screen.sh",
+    "on-click": "niri msg action spawn -- ~/.config/niri/scripts/powermenu lock",
     "on-scroll-up": "true",
     "on-scroll-down": "true"
   },
   "custom/reboot": {
     "tooltip-format": "左键：重启",
     "format": "",
-    "on-click": "choice=$(printf '%s\\n' '否' '是' | fuzzel --dmenu --prompt '确定要重启吗？ ' --lines 2); [ \"$choice\" = '是' ] && notify-send '重启中...' && systemctl reboot",
+    "on-click": "niri msg action spawn -- ~/.config/niri/scripts/powermenu reboot",
     "on-scroll-up": "true",
     "on-scroll-down": "true"
   },
   "custom/logout": {
     "tooltip-format": "左键：登出",
     "format": "󰈆",
-    "on-click": "niri msg action quit",
+    "on-click": "niri msg action spawn -- ~/.config/niri/scripts/powermenu logout",
     "on-scroll-up": "true",
     "on-scroll-down": "true"
   },

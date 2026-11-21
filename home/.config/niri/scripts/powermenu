@@ -34,7 +34,13 @@ do_lock() {
     "$HOME/.config/niri/scripts/lock-screen.sh" --wait-ready
 }
 
-CHOICE=$(echo -e "$OPTIONS" | fuzzel --dmenu --width 14 --lines 7)
+case "${1:-}" in
+    "")     CHOICE=$(printf '%b\n' "$OPTIONS" | fuzzel --dmenu --width 14 --lines 7) || exit 0 ;;
+    lock)   CHOICE=$OPT_LOCK ;;
+    logout) CHOICE=$OPT_QUIT ;;
+    reboot) CHOICE=$OPT_REBOOT ;;
+    *)      exit 2 ;;
+esac
 
 # 危险操作二次确认
 case "$CHOICE" in
@@ -46,7 +52,7 @@ case "$CHOICE" in
             CONFIRM_OPTIONS="No\nYes"
             CONFIRM_YES="Yes"
         fi
-        CONFIRM=$(echo -e "$CONFIRM_OPTIONS" | fuzzel --dmenu --width 10 --lines 2)
+        CONFIRM=$(printf '%b\n' "$CONFIRM_OPTIONS" | fuzzel --dmenu --prompt "$CHOICE? " --width 18 --lines 2) || exit 0
         [[ "$CONFIRM" != "$CONFIRM_YES" ]] && exit 0
     ;;
 esac
@@ -61,7 +67,7 @@ case "$CHOICE" in
         niri msg action power-off-monitors
     ;;
     "$OPT_QUIT")
-        niri msg action quit
+        niri msg action quit --skip-confirmation
     ;;
     "$OPT_SUSPEND")
         systemctl suspend
