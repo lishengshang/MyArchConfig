@@ -27,5 +27,6 @@ networkmanager
 network-manager-applet
 polkit-gnome
 fcitx5
+fcitx5-rime
 fcitx5-gtk
 fcitx5-qt
