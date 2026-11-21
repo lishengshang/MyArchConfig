@@ -570,6 +570,12 @@
 
   剩余风险：`~/.local/share/nirinit/session.json` 当前为空（每周期 1800s 才回写，属正常节奏），本次无法端到端复测恢复；若 XWayland 下 app_id 形态并非 `Google-chrome`，映射仍会失配。
 
+## P10 任务：桌面动漫壁纸下载（2026-11-21）
+
+~~[x] P10-1 排查重复壁纸并补强下载去重~~ — Agent: Codex Desktop / wallpaper-1121，日期 2026-11-21。图库 254 张中确认同图三版，SHA-256 各异。新增 `wallpaper-dedup.py`，增量缓存原图哈希和视觉指纹，沿用 `.removed_hashes`，记录最近 5000 张成功应用的原图。JSON 图源跳过已知的原图地址。验证通过 `bash -n`、`shellcheck -P SCRIPTDIR -x -S warning`、Python 编译检查、`niri validate` 和隔离 HOME 端到端测试，覆盖旧图重编码、超分、应用失败后重试、保底源与锁。已为当前图库建立索引。
+
+~~[x] P10-2 验证并补充高清横屏二次元图源~~ — Agent: Codex Desktop / wallpaper-1121，日期 2026-11-21。新增 Elaina、妖狐、mtyqx、Konachan，每源抽样三张。修复 Wallhaven 抽到超范围页码和短列表空索引的问题。Wallhaven 常规源从满足分辨率条件的随机列表中选择收藏数至少 15 的作品，热门源取近一个月榜单首页。脚本在隔离 HOME 中以真实网络成功下载四个新源和两个 Wallhaven 源。按负责人选择，meimolihan 留作样图。
+
 ## 已知但暂不处理的问题
 
 以下问题已在 2026-08-20 的 dotfiles 审查中确认，当前不在 Stow 链接修复范围内，后续按优先级处理，避免与本次部署修复混在一起：
@@ -579,8 +585,8 @@
 - `[ ]` 会话快照无法区分同一应用的多个窗口：nirinit 的快照只记录 `app_id`（不含窗口标题等可区分标识），所以像"两个 VS Code 窗口"这种情况，P3-18 的智能跳过只能按 app_id 整体判断 —— 其中一个已经在跑时，另一个不会被补回来（2026-09-11 实测本机快照里 `code` 确有两条）。属 nirinit 数据结构层面的限制，非本仓库脚本能解决；若将来确实需要，只能跟上游或改用能记录标题的方案。
 - `[ ]` nirinit `[launch]` 缺 VS Code 映射：`com.microsoft.VSCode` 的 app_id 不等于二进制名 `code`，按 `config.toml` 头部规则会被当成命令 exec 而静默失败（P8-1/P8-2 期间顺带核对，2026-11-05）。补一行 `"com.microsoft.VSCode" = "code"` 即可，属同类问题但不在 P8 范围内，未擅自扩改。
 - `[ ]` `~/.config/waypaper/config.ini` 现已退出 stow 管理（仅被忽略、仓库内保留为参考种子），其 live 副本与仓库副本会持续漂移且无链接关系，换机时该文件的配置不会自动带过去。见上方 waypaper 条目。
-- `[ ]` 壁纸下载去重是字节级 sha256（P7-1，含超分原图墓碑），同一张图以**不同字节**再次到达（换格式 JPG/PNG/WebP、二次重编码、EXIF/元数据差异）时无法识别为重复；要解决需引入感知哈希（pHash/dHash）与相似度阈值，属较大改动，按需另立任务。
-- `[ ]` 壁纸去重范围仅覆盖 `api-random-download` 下载目录（P7-1 已扩到该目录内全部非隐藏文件），与 `~/Pictures/Wallpapers` 其他目录（如本地随机切换池、手动收藏）之间不做重复对抗；`KEEP_COUNT` 清理移出的图，将来被同一源再次抽到时会重新入库，符合"保留最近 N 张"的滚动语义。
+~~[x] 壁纸下载仅按 SHA-256 去重，同图换格式、重编码或换元数据时可能再次下载。~~ — P10-1 增加视觉指纹并用实图验证。
+- `[ ]` 壁纸去重覆盖 `api-random-download` 下载目录和最近 5000 张成功下载记录，其他收藏目录另行维护。大幅裁剪或重调色、已从图库删除且早于保留历史的版本可能被当作新图。
 ~~[x] 统一 Node 版本管理器：`home/.config/zsh/integrations.zsh` 和 `home/.config/fish/conf.d/50-tools.fish` 仍同时初始化 `mise` 与 `fnm`，且文档与维护记录声明不一致。~~ — 2026-09-05 由 ZCode CLI / zcode-20260905 经 P3-13 闭环；最终拍板为统一 fnm（与本条目原建议的 mise 相反，负责人确认目前用不上 mise）；验证: fish -c 实测 + grep 无活跃 mise 初始化
 - `[ ]` 统一脚本扩展名与解释器：`home/.config/niri/scripts/kbd-backlight-color.sh` 实际是 Fish 脚本；建议改名为 `.fish` 并同步调用方，避免 Bash/ShellCheck 误报。
   > 2026-09-14 P4 补充：改名被 sudoers 依赖阻塞——脚本经 `sudo -n (status filename) $argv`（kbd-backlight-color.sh:14）以自身绝对路径提权，`/etc/sudoers.d/kbd-backlight-color` 的 NOPASSWD 白名单钉死了 `.sh` 路径；改名须 root 协同改 sudoers，属高风险区暂缓，当前靠 shebang 解释执行、功能正常。
