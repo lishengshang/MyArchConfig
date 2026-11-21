@@ -39,3 +39,4 @@ x-scheme-handler/thunder=motrix-next-handler.desktop
 x-scheme-handler/zcode=zcode.desktop
 x-scheme-handler/baiduyunguanjia=baidunetdisk.desktop
 x-scheme-handler/workbuddy=workbuddy.desktop
+x-scheme-handler/codex=chatgpt.desktop
