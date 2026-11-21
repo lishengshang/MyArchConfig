@@ -31,7 +31,10 @@ ln -s /usr/bin/false "$bin/fuzzel"
 cat > "$test_home/.cargo/bin/nirinit" <<'MOCK'
 #!/usr/bin/env bash
 echo "$*" >> "$HOME/started"
-if [[ -f "$HOME/hold" ]]; then exec sleep 3; fi
+for ((i=0; i<300; i++)); do
+    [[ -f "$HOME/hold" ]] || break
+    sleep 0.05
+done
 exit 0
 MOCK
 chmod +x "$bin/pgrep" "$bin/niri" "$test_home/.cargo/bin/nirinit"
@@ -39,6 +42,53 @@ chmod +x "$bin/pgrep" "$bin/niri" "$test_home/.cargo/bin/nirinit"
 run() {
     env -i HOME="$test_home" XDG_RUNTIME_DIR="$fixture/run" PATH="$bin:/usr/bin:/bin" "$@"
 }
+
+start() {
+    run env NIRI_SOCKET="$fixture/run/$1.sock" "$scripts/nirinit-start.sh"
+}
+snapshot() { printf '[{"app_id":"%s"}]\n' "$1" > "$data/session.json"; }
+expect_window() { jq -e --arg app "$2" 'map(.app_id) == [$app]' "$1" >/dev/null; }
+
+snapshot previous
+if run "$scripts/nirinit-start.sh" > "$fixture/log" 2>&1; then exit 1; fi
+expect_window "$data/session.json" previous
+touch "$fixture/run/nirinit-frozen-$UID"  # 旧版本使用空标记
+start first
+expect_window "$data/session.prev.json" previous
+[[ ! -e "$data/session.json" ]]
+snapshot interrupted
+start first
+expect_window "$data/session.prev.json" previous
+expect_window "$data/session.interrupted.json" interrupted
+snapshot next-login
+start second
+expect_window "$data/session.prev.json" next-login
+echo '[]' > "$data/session.json"
+start third
+expect_window "$data/session.prev.json" next-login
+echo 'broken' > "$data/session.json"
+start fourth >> "$fixture/log" 2>&1
+expect_window "$data/session.prev.json" next-login
+grep -Fxq broken "$data"/session.invalid.*.json
+snapshot login-fallback
+run env XDG_SESSION_ID=5 "$scripts/nirinit-start.sh"
+expect_window "$data/session.prev.json" login-fallback
+
+# 保存进程存活时，再次调用入口不得启动第二个实例或移动快照。
+touch "$test_home/hold"
+launches=$(wc -l < "$test_home/started")
+start fifth >> "$fixture/log" 2>&1 &
+first=$!
+for ((i=0; i<100; i++)); do
+    if (( $(wc -l < "$test_home/started") > launches )); then break; fi
+    sleep 0.02
+done
+if flock -n "$fixture/run/nirinit-start-$UID.lock" true; then exit 1; fi
+snapshot in-use
+start fifth
+expect_window "$data/session.json" in-use
+rm -- "$test_home/hold"
+wait "$first"
 
 run "$scripts/nirinit-flush.sh" > "$fixture/log"
 [[ ! -e "$test_home/signals" && ! -e "$test_home/unscoped" ]]
@@ -51,4 +101,7 @@ printf '[{"app_id":"example"}]\n' > "$data/session.prev.json"
 run "$scripts/nirinit-restore.sh" >> "$fixture/log" 2>&1
 jq -e 'map(.app_id) == ["example"]' "$data/session.json" >/dev/null
 [[ -s "$test_home/started" && ! -e "$test_home/unscoped" ]]
-echo 'NIRI_PASS: 退出和恢复只向当前用户的进程发送信号'
+if flock -n "$fixture/run/nirinit-start-$UID.lock" true; then exit 1; fi
+start sixth
+expect_window "$data/session.json" example
+echo 'NIRI_PASS: 跨会话冻结、重复启动、中断与损坏恢复、进程用户范围'

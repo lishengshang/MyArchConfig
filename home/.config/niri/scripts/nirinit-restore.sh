@@ -34,7 +34,9 @@ done
 
 # 防重入：连按或误触时，两个恢复流程会互相 pkill 并各起一个 nirinit，
 # 最终留下两个实例同时周期写 session.json（旧日志里已出现过交错记录）。
-LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/nirinit-restore-${UID:-$(id -u)}.lock"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-$DATA_DIR}"
+mkdir -p "$RUNTIME_DIR"
+LOCK_FILE="$RUNTIME_DIR/nirinit-restore-$UID.lock"
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
     notify-send "nirinit" "上一次会话恢复仍在进行中，已忽略本次触发" 2>/dev/null || true
@@ -117,13 +119,19 @@ if pgrep -u "$UID" -x nirinit >/dev/null 2>&1; then
     exit 1
 fi
 
-# ── 就位并重启 nirinit ─────────────────────────────────────────────────────
+# 与登录入口共用保存进程锁，持锁后才替换快照。
+exec 8>"$RUNTIME_DIR/nirinit-start-$UID.lock"
+if ! flock -n 8; then
+    echo '已有会话保存进程，已保留恢复快照' >&2
+    exit 1
+fi
 # mv 在同一文件系统内是原子的，nirinit 不会读到半截文件。
 mv -f "$TMP_SESSION" "$SESSION_FILE"
 
-# 9>&- 不能省：锁挂在 fd 9 上，nirinit 长期驻留，继承 fd 9 会导致锁永不释放。
+# 子进程继承保存进程锁 fd 8。操作锁 fd 9 在本次恢复结束后释放。
 "$NIRINIT_BIN" --save-interval "$SAVE_INTERVAL" 9>&- &
 NIRINIT_PID=$!
+exec 8>&-
 
 # 探活两段：单次 sleep 0.5 只能覆盖"立刻失败"，覆盖不了稍慢的启动期退出。
 sleep 0.5

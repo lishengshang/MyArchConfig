@@ -99,6 +99,8 @@ systemctl --user list-timers --all
 
 确认需要自动提交时，去掉 `--dry-run` 执行。裸 `--enable-units` 会启用清单中所有可启用单元。`aur-local-check.timer` 仅在 `~/Projects/aur-local/check-all.sh` 可执行时运行检查。仅在需要退出登录后继续运行用户管理器时配置 linger。日志、周期与停用方法见 [定时提交](autocommit.md)。
 
+Niri 登录时将上次的非空窗口布局存为 `${XDG_DATA_HOME:-$HOME/.local/share}/nirinit/session.prev.json`，按 `Mod+Shift+G` 恢复。本次会话的保存进程意外退出后，再次启动会将中断前的布局另存为 `session.interrupted.json`。无法解析的快照保存在同目录的 `session.invalid.*.json`。
+
 ## 迁移旧部署
 
 **Stow 目录软链。** 旧部署可能把整个 `~/.config` 或应用目录链接到 `home/`。普通部署会保留已有目录链接，并提示跳过自动主题生成。先备份折叠目录中的本地文件，特别是编辑器设置、Waypaper 配置和 Git 忽略的文件。
