@@ -1,6 +1,6 @@
 # Fish Shell 配置
 
-Arch Linux 上的 fish 4.8.1 配置。设计原则：**conf.d 模块化 + 工具自带补全优先 + Material You 动态配色**。
+适用于 Arch Linux 上的 Fish 4.x。配置按职责放在 `conf.d/`，优先使用工具自带的补全，配色由 Matugen 生成。
 
 ---
 
@@ -292,15 +292,19 @@ fish-update-completions --force   # 强制重建
 fish-update-completions --clean   # 删除孤儿补全（工具已卸载的）
 ```
 
-### 预加载关键命令补全
+生成失败会返回非零状态，保留已有文件。并发运行时各自使用临时目录。
 
-`50-tools.fish` 启动时会显式 source 一批关键命令的自带补全（opencode/gh/uv/niri/starship/bat/procs/delta/fd/lazygit/git/apt/dot/dota/y/zoxide/eza/rg）。工具生成的补全写入 `~/.local/share/fish/generated-completions/`，手写补全仍放在 `~/.config/fish/completions/`，避免 carapace 占位阻止更准确的补全。
+### 补全的加载时机
+
+`gh` 和 `uv` 首次按 Tab 时加载原生补全。默认依次查找用户补全、`$XDG_DATA_HOME/fish/generated-completions/` 和软件包提供的补全。各目录均无对应文件时由 Carapace 处理。新增或移除补全文件后，在新 Fish 进程中生效。[Fish 补全搜索路径](https://fishshell.com/docs/current/completions.html#where-to-put-completions)
+
+其余需要覆盖 Carapace 的命令在 `conf.d/50-tools.fish` 中预加载。使用 `fish-comp-doctor gh` 可查看当前来源。
 
 ---
 
 ## 工具集成
 
-`50-tools.fish` 用 `_cached_init` 函数缓存所有工具的 init 脚本到 `~/.cache/fish/init/`，工具二进制更新时自动重建。避免每次启动 fork 6+ 个子进程。
+`50-tools.fish` 将 Starship、Zoxide、direnv、Carapace 和 Atuin 的初始化脚本保存在 `$XDG_CACHE_HOME/fish/init/`。工具或该模块更新后会重新生成。新脚本通过语法检查后替换旧缓存，生成失败时继续使用上次成功的版本。
 
 已集成的工具：
 
@@ -314,7 +318,7 @@ fish-update-completions --clean   # 删除孤儿补全（工具已卸载的）
 | fnm | Node/npm/pi 版本管理；按目录自动切换（2026-09-05 拍板：Node 统一 fnm，mise 已移出初始化） | |
 | direnv | 项目环境 | |
 
-缓存目录：`~/.cache/fish/init/`。补全目录：`~/.local/share/fish/generated-completions/`。**重建 init 缓存**：`rm -rf ~/.cache/fish/init/`。**重建补全**：`fish-update-completions --force`。
+补全目录默认为 `~/.local/share/fish/generated-completions/`。运行 `fish-update-completions --force` 可重新生成。
 
 ---
 
@@ -370,22 +374,6 @@ dot push
 
 ---
 
-## 启动性能优化
-
-`50-tools.fish` 的 `_cached_init` 是核心优化：
-
-- 首次启动：fork 6 个子进程生成 init 脚本，缓存到 `~/.cache/fish/init/*.fish`
-- 后续启动：检测工具二进制 mtime，没更新就直接 source 缓存
-- 工具更新后：自动重建对应缓存
-
-**手动重建**：
-
-```fish
-rm -rf ~/.cache/fish/init/        # 下次启动重建所有
-```
-
----
-
 ## 故障排查
 
 ### Tab 补全不工作 / 慢
@@ -395,7 +383,7 @@ fish-comp-doctor           # 体检
 fish-comp-doctor <命令>    # 诊断单个命令
 ```
 
-常见原因：carapace 占位阻止 fish 加载自带补全。`50-tools.fish` 已对关键命令预加载自带补全覆盖 carapace。
+运行 `fish-comp-doctor <命令>` 检查补全来源。重新生成补全后打开新的 Fish 进程。
 
 ### pager 颜色不对
 

@@ -73,18 +73,17 @@ fzf-tab 提供模糊补全，整体面向 Arch Linux + pacman 工具链。
 
 ## 第三方工具集成（integrations.zsh）
 
-**init 缓存策略**（与 fish 的 `_cached_init` 对等）：所有 `tool init zsh` 的输出
-缓存到 `~/.cache/zsh/init/<name>.zsh`，工具二进制更新（mtime 变化）时自动重建，
-避免每次启动 fork 子进程。手动重建：`rm -rf ~/.cache/zsh/init/`。
+Starship、Zoxide、Atuin、Carapace 和 direnv 的初始化脚本保存在 `${XDG_CACHE_HOME:-$HOME/.cache}/zsh/init/`。
+工具或 `integrations.zsh` 更新后会重新生成。新脚本通过语法检查后替换旧缓存，生成失败时继续使用上次成功的版本。
 
 | 工具        | 作用                                            |
 | ----------- | ----------------------------------------------- |
 | `starship`  | 提示符主题（跨 shell，Rust 实现，配置在 `~/.config/starship.toml`） |
 | `zoxide`    | 智能 cd，通过 `--cmd cd` 接管原生 `cd`          |
-| `fnm`       | Node/npm/pi 版本管理；按目录读取 `.node-version`/`.nvmrc`（2026-09-05 拍板：Node 统一 fnm，mise 已移出初始化） |                          |
+| `fnm`       | 按目录读取 `.node-version` 或 `.nvmrc` 并切换 Node 版本 |
 | `direnv`    | 项目级 `.envrc` 自动加载                        |
 | `atuin`     | 神级历史搜索，接管 `Ctrl+R`（不接管 ↑）         |
-| `carapace`  | 多 shell 通用补全引擎（桥接 zsh/fish/bash/inshellisense，统一提供 opencode/uv/gh/deno 等工具补全） |
+| `carapace`  | 多 shell 通用补全引擎（桥接 zsh/fish/bash/inshellisense，统一提供 uv/gh/deno 等工具补全） |
 | `pkgfile`   | command-not-found 时提示安装哪个包              |
 | `broot`     | 目录浏览（如果安装）                            |
 | `bun`       | bun 补全（如果存在 `~/.bun/_bun`）              |
@@ -463,7 +462,7 @@ fzf-tab 提供模糊补全，整体面向 Arch Linux + pacman 工具链。
 | `completion-styles.zsh`   | `compinit` zstyle：补全器链、菜单、匹配、颜色、分组、模糊纠错                    |
 | `completion-fzf-tab.zsh`  | fzf-tab 样式与按主题分组的预览                                                    |
 
-外部工具（opencode/uv/gh/deno/...）的补全由 carapace 桥接统一提供，无需为每个工具维护生成脚本。
+外部工具（uv/gh/deno/...）的补全由 carapace 桥接统一提供，无需为每个工具维护生成脚本。
 
 ### compinit
 
