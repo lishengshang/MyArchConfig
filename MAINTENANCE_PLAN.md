@@ -25,18 +25,19 @@
 | 顺序 | 一个可以单独完成的改动 | 验收 |
 |---|---|---|
 | 1 | 整理 `config.jsonc` 的三栏列表、缩进和分区注释。当前左、中、右分别有 4、19、13 项，其中分隔符分别有 2、8、4 个 | 解析前后完整配置相同，三栏与 14 个分隔符的顺序逐项一致 |
-| 2 | 先讨论中央的壁纸按钮是否收进工具抽屉。壁纸按钮与取色器右键都能打开 Waypaper，壁纸按钮还提供随机切换和随机下载 | 若选择收纳，常驻图标少一枚，原有三项壁纸操作均能到达，录屏状态仍可见 |
+| 2 | ~~[x] P15-3 按负责人选择保留中栏常驻壁纸按钮和三个直接点击操作~~ — Codex Desktop / waybar-layout-1121，2026-11-21 | 实机可见，位于截图与剪贴板之间。左键打开 Waypaper，右键随机切换，中键运行随机壁纸下载脚本。三个绑定经替身验证，JSONC 校验通过 |
 | 3 | 测量更新模块空闲时每分钟检查缓存的开销，再决定是否改变等待方式 | 对比同长度空闲时段的唤醒次数，并验证包数据库变化、中键刷新和离线缓存 |
 | 4 | 在现有隐私模块增加录音提示，用本机 Cava 的流验证过滤条件 | 麦克风被应用采集时显示、结束后隐藏，播放音乐时频谱不会触发录音提示 |
 
 Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互。Waybar 0.16 的隐私模块文档列出了音频采集及按流名称过滤的配置。[Omarchy 抽屉配置](https://github.com/basecamp/omarchy/blob/master/config/waybar/config.jsonc#L129-L136) · [Waybar 隐私模块](https://github.com/Alexays/Waybar/blob/0.16.0/man/waybar-privacy.5.scd)
 
-### P15-2 分批提交清单
+### P15-2 与 P15-3 分批提交清单
 
 | 批次 | 文件 | 建议提交信息 | 验证 |
 |---|---|---|---|
 | 1 | `home/.config/waybar/config.jsonc` | `style(waybar): 整理三栏布局的缩进和分区注释（P15-2）` | JSONC、配置逐项比对和内屏截图 |
-| 2 | `MAINTENANCE_PLAN.md` | `docs(maintenance): 记录状态栏布局整理验收（P15-2）` | `git diff --check` |
+| 2 | `MAINTENANCE_PLAN.md`（三栏布局验收） | `docs(maintenance): 记录状态栏布局整理验收（P15-2）` | `git diff --check` |
+| 3 | `MAINTENANCE_PLAN.md`（壁纸按钮选择） | `docs(maintenance): 记录壁纸按钮常驻选择（P15-3）` | 实机位置、三个点击绑定、JSONC |
 
 ## 使用约定
 
