@@ -1,6 +1,4 @@
-# pacman hook 源副本：活动安装位于 /etc/pacman.d/hooks/waybar-updates-refresh.hook
-# （hook 属系统路径，需 root 安装/更新，不在 stow 管理范围；改动后需手动同步到 /etc）。
-# 作用：包事务后通知 check-updates.sh 立即刷新更新计数，见下文 Exec。
+# pacman 读取 /etc/pacman.d/hooks/waybar-updates-refresh.hook，此处保留安装源文件。
 [Trigger]
 Type = Package
 Operation = Install
@@ -11,10 +9,6 @@ Target = *
 [Action]
 Description = Notifying Waybar update checker to refresh...
 When = PostTransaction
-# 注意: -f 匹配整条命令行, 必须锚定运行时绝对路径并限定结尾 ($):
-# 编辑 dotfiles 仓库中同名文件的 vim/less 路径含 /dotfiles/ 前缀, 不会命中;
-# [.] 让模式中的点号按字面匹配, 同时模式自身文本 (含方括号) 不会自匹配,
-# 避免 pkill 误杀自身/父 shell。
-# 路径必须硬编码: hook 以 root 运行 (sudo pacman 下 $HOME=/root),
-# 不能用 $HOME; 若换用户名请同步修改此行。
-Exec = /bin/sh -c 'pkill -SIGUSR1 -f "/home/mio/[.]config/waybar/scripts/check-updates[.]sh$" 2>/dev/null || true'
+# 进程名会被截短。按 Waybar 的直接子进程和完整 Bash 命令行定位各个更新实例。
+# pgrep 或 pkill 返回 1 表示没有匹配进程，包事务仍可正常结束。
+Exec = /bin/sh -c 'bars=$(/usr/bin/pgrep -d, -x waybar) && /usr/bin/pkill -USR1 -P "$bars" -fx "(/usr)?/bin/bash /(.*/)?[.]config/waybar/scripts/check-updates[.]sh"; [ "$?" -le 1 ]'
