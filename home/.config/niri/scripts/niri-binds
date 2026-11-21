@@ -1,156 +1,55 @@
 #!/usr/bin/env bash
-#
-# niri-binds — niri 快捷键速查菜单（fzf 浏览，不触发绑定）。
-#
-# 功能: 扫描 ~/.config/niri 全部 *.kdl 的 hotkey-overlay-title= 注解生成缓存，
-#   fzf 搜索浏览；配置变更后缓存由 auto-update-cache.sh（inotify）失效化。
-# 调用方: binds.kdl Mod+Shift+Slash，经 nirius focus-or-spawn 单实例调度
-#   （窗口 app-id 即 INSTANCE_CLASS，rule.kdl 据此设浮动）。
-# 依赖: fzf、jq（可选，窗口查重）；kitty/foot/alacritty 任一承载，
-#   均缺失时降级为在当前终端内运行 fzf。
+# Niri 快捷键速查。打开菜单或按 Ctrl+R 时读取当前配置。
+set -euo pipefail
 
-# === 配置 ===
-INSTANCE_CLASS="niri-hotkey-menu"
-NIRI_DIR="$HOME/.config/niri"
-CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/niri-hotkeys"
-CACHE_FILE="$CACHE_DIR/hotkeys.cache"
-CACHE_TIMESTAMP="$CACHE_DIR/timestamp"
-MENU_WIDTH=100
-MENU_HEIGHT=25
-
-# === 错误处理 ===
-error_exit() {
-    notify-send "快捷键菜单" "$1" --icon=dialog-error 2>/dev/null
-    printf "❌ %s\n" "$1" >&2
-    exit 1
+list_bindings() {
+    local directory="${XDG_CONFIG_HOME:-$HOME/.config}/niri" file
+    local -a files=()
+    shopt -s globstar nullglob
+    for file in "$directory"/**/*.kdl; do
+        if [[ -f $file && -r $file ]]; then files+=("$file"); fi
+    done
+    (( ${#files[@]} )) || return 0
+    awk '
+        /^[[:space:]]*\/(\/|-)/ { next }
+        match($0, /[[:space:]]hotkey-overlay-title[[:space:]]*=[[:space:]]*"([^"\\]|\\.)*"/) {
+            title = substr($0, RSTART, RLENGTH)
+            sub(/^[^"]*"/, "", title)
+            sub(/"$/, "", title)
+            gsub(/\\"/, "\"", title)
+            if (title != "" && title != "null" && !seen[$1]++)
+                printf "%-50s\t%s\n", $1, title
+        }
+    ' "${files[@]}"
 }
 
-# === 检查依赖 ===
-command -v fzf >/dev/null 2>&1 || error_exit "需要安装 fzf"
-
-# === 创建缓存目录 ===
-mkdir -p "$CACHE_DIR"
-
-# === 单实例检查（优化版）===
-check_existing() {
-    # 首先检查进程（最快）
-    pgrep -f "niri-hotkey-menu" | grep -qv "$$" && return 0
-    
-    # 然后检查窗口（仅在需要时）
-    if command -v jq >/dev/null 2>&1; then
-        niri msg windows 2>/dev/null | jq -e \
-            '.[] | select(.app_id == "'"$INSTANCE_CLASS"'" or .title == "快捷键菜单")' \
-            >/dev/null 2>&1 && return 0
-    fi
-    return 1
-}
-
-if check_existing; then
-    command -v nirius >/dev/null 2>&1 && nirius focus --app-id "$INSTANCE_CLASS" 2>/dev/null
-    exit 0
+if [[ ${1:-} == --list ]]; then
+    list_bindings
+    exit
 fi
 
-# === 智能缓存生成（保留配置文件顺序）===
-generate_cache() {
-    local need_update=false
-    
-    # 快速检查缓存有效性
-    if [[ ! -f "$CACHE_FILE" ]] || [[ ! -f "$CACHE_TIMESTAMP" ]]; then
-        need_update=true
-    elif find "$NIRI_DIR" -name "*.kdl" -newer "$CACHE_FILE" -print -quit 2>/dev/null | grep -q .; then
-        need_update=true
+script=$(realpath -- "$0")
+app_id=niri-hotkey-menu
+if [[ ${1:-} != --menu ]]; then
+    if window=$(niri msg --json windows 2>/dev/null | jq -er --arg id "$app_id" \
+        'first(.[] | select(.app_id == $id) | .id)'); then
+        niri msg action focus-window --id "$window" >/dev/null && exit 0
     fi
-    
-    if $need_update; then
-        # 优化版 awk：保留原始顺序
-        find "$NIRI_DIR" -name "*.kdl" -print0 | xargs -0 awk '
-        BEGIN { 
-            OFS="\t"
-            line_num = 0
-        }
-        /hotkey-overlay-title=/ {
-            # 跳过注释行
-            if (/^[[:space:]]*\/\//) next
-            
-            # 提取标题
-            if (match($0, /hotkey-overlay-title="([^"]*)"/, arr)) {
-                title = arr[1]
-                if (title == "null" || title == "") next
-            } else {
-                next
-            }
-            
-            # 提取快捷键部分
-            key = $0
-            sub(/[[:space:]]*hotkey-overlay-title=.*/, "", key)
-            sub(/^[[:space:]]+/, "", key)
-            sub(/[[:space:]]+$/, "", key)
-            
-            if (key == "") next
-            
-            # 去重但保留第一次出现的顺序
-            if (!seen[key]++) {
-                printf "%d\t%-50s\t%s\n", ++line_num, key, title
-            }
-        }
-        ' | sort -t$'\t' -k1,1n | cut -f2- > "$CACHE_FILE.tmp"  # 按行号排序后去掉行号
-        
-        # 原子性更新缓存
-        mv "$CACHE_FILE.tmp" "$CACHE_FILE"
-        date +%s > "$CACHE_TIMESTAMP"
-        
-        printf "✅ 缓存已更新：%d 个快捷键\n" "$(wc -l < "$CACHE_FILE")" >&2
+    if command -v kitty >/dev/null; then
+        exec kitty --class "$app_id" --title "快捷键菜单" -o remember_window_size=no \
+            -o initial_window_width=100c -o initial_window_height=25c "$script" --menu
+    elif command -v foot >/dev/null; then
+        exec foot --app-id "$app_id" --title "快捷键菜单" --window-size-chars=100x25 "$script" --menu
+    elif command -v alacritty >/dev/null; then
+        exec alacritty --class "$app_id" --title "快捷键菜单" -o window.dimensions.columns=100 \
+            -o window.dimensions.lines=25 -e "$script" --menu
     fi
-}
+fi
 
-# === 获取快捷键数量 ===
-get_count() {
-    wc -l < "$CACHE_FILE"
-}
-
-# === 选择终端 ===
-launch_terminal() {
-    local count
-    count=$(get_count)
-    
-    # 构建 fzf 参数
-    local fzf_args=(
-        --reverse
-        --prompt='🔑 快捷键: '
-        --info=hidden
-        --border=none
-        --header="输入搜索 | ESC 退出 | 共 ${count} 个快捷键"
-        --header-first
-        --bind='ctrl-c:abort,esc:abort'
-        --bind='ctrl-r:reload(cat "$CACHE_FILE")'
-        --color='header:italic:gray,prompt:bold:blue'
-        --delimiter=$'\t'
-        --nth=1,2
-        --tiebreak=index
-    )
-    
-    if command -v kitty >/dev/null 2>&1; then
-        kitty --class "$INSTANCE_CLASS" --title "快捷键菜单" \
-              -o remember_window_size=no \
-              -o initial_window_width="${MENU_WIDTH}c" \
-              -o initial_window_height="${MENU_HEIGHT}c" \
-              bash -c 'cat "'"$CACHE_FILE"'" | fzf "${@}"' _ "${fzf_args[@]}"
-    elif command -v foot >/dev/null 2>&1; then
-        foot --app-id "$INSTANCE_CLASS" --title "快捷键菜单" \
-             --window-size-chars="${MENU_WIDTH}x${MENU_HEIGHT}" \
-             bash -c 'cat "'"$CACHE_FILE"'" | fzf "${@}"' _ "${fzf_args[@]}"
-    elif command -v alacritty >/dev/null 2>&1; then
-        alacritty --class "$INSTANCE_CLASS" --title "快捷键菜单" \
-                  -o window.dimensions.columns="$MENU_WIDTH" \
-                  -o window.dimensions.lines="$MENU_HEIGHT" \
-                  -e bash -c 'cat "'"$CACHE_FILE"'" | fzf "${@}"' _ "${fzf_args[@]}"
-    else
-        # 降级方案：直接在当前终端运行
-        fzf "${fzf_args[@]}" < "$CACHE_FILE"
-    fi
-}
-
-# === 主流程 ===
-generate_cache
-[[ ! -s "$CACHE_FILE" ]] && error_exit "没有找到有效的快捷键配置"
-launch_terminal
+entries=$(list_bindings)
+[[ -n $entries ]] || { echo "Niri 配置中没有带标题的快捷键" >&2; exit 1; }
+export NIRI_BINDS_MENU="$script"
+fzf --reverse --prompt='快捷键 ' --info=inline --border=none --header-first \
+    --header='输入搜索 · Ctrl+R 刷新 · Esc 退出' --tiebreak=index --delimiter=$'\t' --nth=1,2 \
+    --bind='ctrl-c:abort,esc:abort' --bind='ctrl-r:reload("$NIRI_BINDS_MENU" --list)' \
+    --color='header:italic:gray,prompt:bold:blue' <<< "$entries"
