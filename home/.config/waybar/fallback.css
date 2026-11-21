@@ -1,0 +1,18 @@
+/* 首次登录时使用。Matugen 生成 colors.css 后接管配色。 */
+@define-color background #131314;
+@define-color surface @background;
+@define-color surface_container #1f1f21;
+@define-color surface_container_high #29292c;
+@define-color surface_bright #38383b;
+@define-color on_surface #e4e2e3;
+@define-color outline #919197;
+@define-color primary #bec7db;
+@define-color on_primary #263144;
+@define-color secondary #c4c6cf;
+@define-color on_secondary #2d3038;
+@define-color secondary_container #43464f;
+@define-color tertiary #d9bfd2;
+@define-color on_tertiary #3e293b;
+@define-color tertiary_container #573f52;
+@define-color error #ffb4ab;
+@define-color on_error #690005;

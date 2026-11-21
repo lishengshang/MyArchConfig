@@ -4,6 +4,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -34,6 +35,21 @@ def main():
         (fuzzel / "colors.ini").touch()
         subprocess.run(["fuzzel", "--check-config"], env=env, check=True)
 
+        waybar = config / "waybar"
+        waybar.mkdir()
+        for name in ("style.css", "fallback.css"):
+            (waybar / name).symlink_to(PACKAGE / ".config/waybar" / name)
+        reload_colors = PACKAGE / ".config/scripts/waybar-reload-colors.sh"
+        stylesheet = waybar / "style.runtime.css"
+        subprocess.run([reload_colors], env=env, check=True)
+        style = stylesheet.read_text()
+        assert style.startswith((waybar / "fallback.css").read_text())
+        assert '@import "colors.css"' not in style
+        used = set(re.findall(r"@(\w+)", style)) - {"define", "keyframes"}
+        defined = set(re.findall(r"@define-color\s+(\w+)", style))
+        assert used <= defined, used - defined
+        initial_inode = stylesheet.stat().st_ino
+
         cfg = ["[config]", "reload_apps = false"]
         outputs = []
         for name, template in settings["templates"].items():
@@ -50,8 +66,11 @@ def main():
                        env=env, check=True, stdout=subprocess.DEVNULL)
         for path in outputs:
             assert path.stat().st_size > 0, path
+        subprocess.run([reload_colors], env=env, check=True)
+        assert stylesheet.read_text().startswith((waybar / "colors.css").read_text())
+        assert stylesheet.stat().st_ino == initial_inode
         subprocess.run(["fuzzel", "--check-config"], env=env, check=True)
-        print(f"THEME_PASS: 默认配色与 {len(outputs)} 个 Matugen 模板")
+        print(f"THEME_PASS: Waybar、Fuzzel 和 {len(outputs)} 个 Matugen 模板")
 
 
 if __name__ == "__main__":
