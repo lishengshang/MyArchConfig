@@ -24,9 +24,10 @@ dbus-update-activation-environment --systemd \
     PATH WAYLAND_DISPLAY DISPLAY NIRI_SOCKET XDG_CURRENT_DESKTOP \
     XDG_SESSION_TYPE XDG_SESSION_DESKTOP 2>/dev/null || true
 
-# 这些服务不再挂在 default.target/timers.target 下，只由 Niri 显式启动。
-systemctl --user start awww-overview-daemon.service
-systemctl --user start wallpaper-theme.service
-systemctl --user start random-api-wallpaper.timer
-systemctl --user start swayidle.service
-systemctl --user start gtk-theme-by-time.timer
+# 优先启动空闲锁屏。单个服务失败时继续请求其余单元，并向调用方返回失败。
+status=0
+for unit in swayidle.service awww-overview-daemon.service wallpaper-theme.service \
+            random-api-wallpaper.timer gtk-theme-by-time.timer; do
+    systemctl --user start "$unit" || status=1
+done
+exit "$status"

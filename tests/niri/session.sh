@@ -28,6 +28,17 @@ ln -s pgrep "$bin/pkill"
 printf '#!/bin/sh\necho "[]"\n' > "$bin/niri"
 ln -s /usr/bin/true "$bin/notify-send"
 ln -s /usr/bin/false "$bin/fuzzel"
+ln -s /usr/bin/true "$bin/dbus-update-activation-environment"
+cat > "$bin/systemctl" <<'MOCK'
+#!/bin/sh
+case "$1 $2" in
+    "--user import-environment") exit 0 ;;
+    "--user start")
+        echo "$3" >> "$HOME/units"
+        test "$3" != "${FAIL_UNIT:-}" ;;
+    *) exit 2 ;;
+esac
+MOCK
 cat > "$test_home/.cargo/bin/nirinit" <<'MOCK'
 #!/usr/bin/env bash
 echo "$*" >> "$HOME/started"
@@ -37,7 +48,7 @@ for ((i=0; i<300; i++)); do
 done
 exit 0
 MOCK
-chmod +x "$bin/pgrep" "$bin/niri" "$test_home/.cargo/bin/nirinit"
+chmod +x "$bin/pgrep" "$bin/niri" "$bin/systemctl" "$test_home/.cargo/bin/nirinit"
 
 run() {
     env -i HOME="$test_home" XDG_RUNTIME_DIR="$fixture/run" PATH="$bin:/usr/bin:/bin" "$@"
@@ -48,6 +59,17 @@ start() {
 }
 snapshot() { printf '[{"app_id":"%s"}]\n' "$1" > "$data/session.json"; }
 expect_window() { jq -e --arg app "$2" 'map(.app_id) == [$app]' "$1" >/dev/null; }
+
+expected_units=(swayidle.service awww-overview-daemon.service wallpaper-theme.service
+                random-api-wallpaper.timer gtk-theme-by-time.timer)
+printf '%s\n' "${expected_units[@]}" > "$fixture/expected-units"
+run "$scripts/niri-session-services.sh"
+cmp "$fixture/expected-units" "$test_home/units"
+for failed in swayidle.service awww-overview-daemon.service; do
+    : > "$test_home/units"
+    if run env FAIL_UNIT="$failed" "$scripts/niri-session-services.sh"; then exit 1; fi
+    cmp "$fixture/expected-units" "$test_home/units"
+done
 
 snapshot previous
 if run "$scripts/nirinit-start.sh" > "$fixture/log" 2>&1; then exit 1; fi
@@ -104,4 +126,4 @@ jq -e 'map(.app_id) == ["example"]' "$data/session.json" >/dev/null
 if flock -n "$fixture/run/nirinit-start-$UID.lock" true; then exit 1; fi
 start sixth
 expect_window "$data/session.json" example
-echo 'NIRI_PASS: 跨会话冻结、重复启动、中断与损坏恢复、进程用户范围'
+echo 'NIRI_PASS: 登录服务故障隔离、跨会话冻结、重复启动、中断与损坏恢复、进程用户范围'
