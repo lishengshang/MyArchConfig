@@ -6,10 +6,7 @@
 #   2. carapace 兜底（2000+ 命令，on-demand 调用）
 #   3. fish 默认（文件/路径补全）
 #
-# fish 的 complete 规则后注册覆盖先注册：
-#   - carapace 在 50-tools.fish 启动时注册（先）
-#   - fish_complete_path 中的源/生成补全在 Tab 时懒加载（后，覆盖 carapace）
-# 因此工具自带补全会自动赢过 carapace。
+# gh 和 uv 的原生文件由 Fish 按需加载。其余预加载命令见 conf.d/50-tools.fish。
 #
 # 用法:
 #   fish-update-completions          # 生成所有支持的

@@ -3,13 +3,7 @@
 # ============================================================================
 # 缓存位于 XDG_CACHE_HOME/fish/init。工具或本模块更新后校验并替换旧脚本。
 #
-# 三层补全架构（详见 functions/fish-update-completions.fish）：
-#   1. 工具自带补全（最准）                       ← XDG_DATA_HOME 运行时生成
-#   2. 手写补全（dot/dota/y 等）                   ← ~/.config/fish/completions
-#   3. carapace 兜底（2000+ 命令, on-demand）      ← 下面 carapace 段
-#   4. fish 默认（文件/路径补全）
-# 工具自带补全和手写补全都会覆盖 carapace（fish 后注册赢）。
-# 健康检查: fish-comp-doctor
+# 用 fish-comp-doctor 查看命令的原生补全和 Carapace 回退。
 # ============================================================================
 
 if status is-interactive
@@ -41,10 +35,6 @@ if status is-interactive
     # --- Zoxide 智能 cd（替代 cd） ---
     _cached_init zoxide zoxide init fish --cmd cd
 
-    # --- uv shell 补全 ---
-    # uv 补全由下方预加载列表从运行时生成目录统一 source，
-    # 不在此处再 init（同一份 782KB 补全会双载）。
-
     # --- fnm：统一管理 Node/npm/pi，并按目录自动切换 ---
     # 2026-09-05 拍板：Node 版本管理统一 fnm，mise 已移出 shell 初始化。
     if command -q fnm
@@ -58,11 +48,20 @@ if status is-interactive
     # --- carapace 通用补全引擎（兜底） ---
     # 安装: paru -S carapace-bin
     # 作用: 为 2000+ 命令提供 on-demand 补全，覆盖未生成自带补全的工具
-    # 工具自带补全和手写补全会自动覆盖 carapace（后注册赢）
     # 健康检查: fish-comp-doctor
     if command -q carapace
         set -gx CARAPACE_BRIDGES 'zsh,fish,bash,inshellisense'
-        _cached_init carapace carapace _carapace fish
+        # gh、uv 的原生补全按首次 Tab 加载。仅在存在可读文件时让出命令。
+        set -l native
+        for tool in gh uv
+            if path filter -q -rf -- $fish_complete_path/$tool.fish
+                set -a native $tool
+            end
+        end
+        set -lx CARAPACE_EXCLUDES (string join , -- $CARAPACE_EXCLUDES $native)
+        # 生成物包含注册名单。不同排除项的并行会话各自使用对应缓存。
+        set -l digest (printf %s "$CARAPACE_EXCLUDES" | command sha256sum | string split -f1 ' ')
+        _cached_init carapace-$digest carapace _carapace fish
     end
 
     # --- 预加载自带补全（解决 carapace 占位问题） ---
@@ -73,7 +72,7 @@ if status is-interactive
     #
     # 只预加载"工具自带补全比 carapace 更准"的关键命令，避免全量 source
     # 拖慢启动。其他命令让 carapace 兜底即可。
-    for cmd in gh uv niri starship bat procs delta fd lazygit \
+    for cmd in niri starship bat procs delta fd lazygit \
                git apt dot dota y zoxide eza rg
         # 手写补全优先，其次运行时生成的补全，最后包自带的 vendor 补全。
         for completions_dir in \

@@ -32,13 +32,9 @@ function fish-comp-doctor -d "Fish completion system health check"
         end
         echo "  $c_ok✓ 已安装$c_rst: "(command -v $cmd)
 
-        # 是否有手写或运行时生成的补全文件
-        set -l generated_dir "$XDG_DATA_HOME/fish/generated-completions"
-        set -l f ~/.config/fish/completions/$cmd.fish
-        if not test -f "$f"
-            set f "$generated_dir/$cmd.fish"
-        end
-        if test -f "$f"
+        set -l files (path filter -rf -- $fish_complete_path/$cmd.fish)
+        if set -q files[1]
+            set -l f "$files[1]"
             set -l lines (wc -l < $f | string trim)
             set -l size (stat -c %s $f)
             echo "  $c_ok✓ 工具自带补全$c_rst: $f ($lines 行, $size 字节)"
@@ -48,7 +44,7 @@ function fish-comp-doctor -d "Fish completion system health check"
         end
 
         # carapace 是否注册
-        set -l carapace_rules (complete | string match -r -- "^complete.* $cmd " | count)
+        set -l carapace_rules (complete -c "$cmd" | string match '*_carapace_completer*' | count)
         if test $carapace_rules -gt 0
             echo "  $c_ok✓ carapace 注册$c_rst ($carapace_rules 条规则)"
             # 实测 carapace 补全是否真的返回内容
@@ -58,7 +54,7 @@ function fish-comp-doctor -d "Fish completion system health check"
             else
                 echo "  $c_warn⚠ carapace 注册但补全返回空$c_rst（工具可能不在 carapace 覆盖范围）"
             end
-        else
+        else if not set -q files[1]
             echo "  $c_warn⚠ carapace 未注册$c_rst"
         end
 
@@ -80,10 +76,10 @@ function fish-comp-doctor -d "Fish completion system health check"
     echo ""
 
     # --- 源补全和运行时生成补全目录 ---
-    set -l comp_dir ~/.config/fish/completions
+    set -l comp_dir "$__fish_config_dir/completions"
     set -l generated_dir "$XDG_DATA_HOME/fish/generated-completions"
-    set -l comp_count (find "$comp_dir" -maxdepth 1 -type f -name '*.fish' 2>/dev/null | count)
-    set -l generated_count (find "$generated_dir" -maxdepth 1 -type f -name '*.fish' 2>/dev/null | count)
+    set -l comp_count (find -L "$comp_dir" -maxdepth 1 -type f -name '*.fish' 2>/dev/null | count)
+    set -l generated_count (find -L "$generated_dir" -maxdepth 1 -type f -name '*.fish' 2>/dev/null | count)
     echo "$c_label[1] 补全目录$c_rst"
     echo "  手写源: $comp_dir ($comp_count 个)"
     echo "  运行时生成: $generated_dir ($generated_count 个)"
@@ -94,10 +90,10 @@ function fish-comp-doctor -d "Fish completion system health check"
     if command -q carapace
         echo "  $c_ok✓ 已安装$c_rst: "(carapace --version 2>/dev/null || echo "未知版本")
         echo "  桥接: $CARAPACE_BRIDGES"
-        set -l carapace_rules (complete | grep -c carapace 2>/dev/null || echo 0)
+        set -l carapace_rules (complete | string match '*_carapace_completer*' | count)
         echo "  注册规则: $carapace_rules 条"
-        set -l carapace_cache ~/.cache/fish/init/carapace.fish
-        if test -f $carapace_cache
+        set -l carapace_cache (functions --details _carapace_completer)
+        if test -f "$carapace_cache"
             echo "  缓存: $carapace_cache ("(wc -l < $carapace_cache | string trim)" 行)"
         else
             echo "  $c_warn⚠ 无缓存$c_rst（首次启动或 50-tools.fish 未执行）"
@@ -114,7 +110,7 @@ function fish-comp-doctor -d "Fish completion system health check"
     set -l missing_native
     for cmd in $managed_cmds
         if command -q $cmd
-            if test -f "$generated_dir/$cmd.fish"; or test -f "$comp_dir/$cmd.fish"
+            if path filter -q -rf -- $fish_complete_path/$cmd.fish
                 set has_native (math $has_native + 1)
             else
                 set -a missing_native $cmd

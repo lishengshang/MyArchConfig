@@ -25,7 +25,15 @@ test -z "$LANG";    and set -gx LANG zh_CN.UTF-8
 # fish-update-completions.fish 会写入这个目录，fish_complete_path 负责懒加载。
 set -l generated_completions "$XDG_DATA_HOME/fish/generated-completions"
 if not contains -- "$generated_completions" $fish_complete_path
-    set -g fish_complete_path "$generated_completions" $fish_complete_path
+    # 将生成目录放在用户补全之后，保留其余目录的顺序。
+    set -l user_index (contains -i -- "$__fish_config_dir/completions" $fish_complete_path)
+    if test -n "$user_index"
+        set -l tail $fish_complete_path
+        set -e tail[1..$user_index]
+        set -g fish_complete_path $fish_complete_path[1..$user_index] "$generated_completions" $tail
+    else
+        set -gp fish_complete_path "$generated_completions"
+    end
 end
 
 # MANPAGER 含特殊字符, environment.d 不太好写, 放这里兜底
