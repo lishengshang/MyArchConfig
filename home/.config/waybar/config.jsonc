@@ -1,59 +1,74 @@
 {
-    // powerline 分隔符实例名会被 waybar 注册为 CSS class：若再调整命名，
-    // 避免数字开头（GTK 拒绝数字开头的 class，style.css 对应规则会整条失效）。
-    // 历史布局大改后箭头名与位置早已不对应，从左到右看。
+    // 模块行为在 modules.jsonc 中定义，分隔符的箭头在 modules-dividers.jsonc 中定义。
+    // left_div 和 right_div 表示箭头方向。# 后的实例名对应 style.css 类名，新实例名以字母开头。
     "include": [
         "modules.jsonc",
         "modules-dividers.jsonc"
     ],
-    //这一行layer top设置会让waybar显示在最上方
+
+    // 默认在所有输出上显示，栏高随内容调整。需要时可设置 output（如 DP-2）或 height（如 30）。
     "layer": "top",
-    //"output": "DP-2",
     "position": "top",
     "fixed-center": true,
-    // "height": 30,
     "reload_style_on_change": true,
+
+    // 左栏显示工作区和当前窗口标题。每栏均按从左到右的顺序排列。
     "modules-left": [
         "niri/workspaces",
         "custom/right_div#5",
-        //"cffi/niri-taskbar", //需要安装waybar-niri-taskbar-git
+        // 窗口标题前可插入 cffi/niri-taskbar，需安装 waybar-niri-taskbar-git。
         "niri/window",
         "custom/right_div#6"
     ],
+
     "modules-center": [
+        // 常用工具，custom/actions 打开维护命令菜单。
         "custom/left_div#3",
-	// 常用维护命令菜单（command-center，见 scripts 同名脚本）
-	"custom/actions",
+        "custom/actions",
         "custom/wfrec",
         "custom/screenshot",
-	"custom/wallpapers",
-	"custom/clipboard",
+        "custom/wallpapers",
+        "custom/clipboard",
+
+        // 桌面控制
         "custom/left_div#2",
         "idle_inhibitor",
         "custom/colorpicker",
         "power-profiles-daemon",
+
+        // 应用启动器和两侧箭头
         "custom/left_div#11",
         "custom/left_div#1",
         "custom/applauncher",
         "custom/right_div#1",
         "custom/right_div#11",
+
+        // 时钟与音频频谱
         "clock",
         "custom/right_div#2",
         "custom/cava",
         "custom/right_div#3"
     ],
+
     "modules-right": [
+        // 更新与系统托盘
         "custom/left_div#7",
         "custom/updates",
         "tray",
+
+        // 外接屏亮度、隐私状态与音量
         "custom/left_div#4",
         "group/ddcutil",
         "privacy",
         "group/audio",
+
+        // 连接与电量
         "custom/left_div#8",
         "bluetooth",
         "network",
         "battery",
+
+        // 电源菜单
         "custom/left_div#5",
         "group/powermenu"
     ]
