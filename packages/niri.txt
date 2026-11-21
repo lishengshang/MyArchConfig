@@ -1,5 +1,8 @@
 # Niri desktop and direct runtime dependencies.
 niri
+# Mod+Return 打开终端，Mod+E 打开文件管理器。
+kitty
+nautilus
 waybar
 # 会话快照读取窗口 JSON，Waybar 用 checkupdates 查询官方仓库更新。
 jq
