@@ -11,12 +11,23 @@ chmod 700 "$fixture/run"
 ln -s "$repo/home/.config" "$test_home/.config"
 ln -s "$repo" "$test_home/dotfiles"
 ln -s /usr/bin/true "$test_home/.cargo/bin/niri-clip"
-ln -s /usr/bin/true "$test_home/Projects/aur-local/check-all.sh"
+
+analyze() {
+    env -i PATH="$PATH" HOME="$test_home" XDG_RUNTIME_DIR="$fixture/run" \
+        SYSTEMD_UNIT_PATH="$unit_dir:" systemd-analyze --user "$@"
+}
+
+check_script="$test_home/Projects/aur-local/check-all.sh"
+condition=(--unit=aur-local-check.service condition)
+if analyze "${condition[@]}"; then echo '缺少 aur-local 时应跳过服务' >&2; exit 1; fi
+printf '#!/bin/sh\nexit 0\n' > "$check_script"
+if analyze "${condition[@]}"; then echo 'aur-local 脚本不可执行时应跳过服务' >&2; exit 1; fi
+chmod +x "$check_script"
+analyze "${condition[@]}"
 
 # setup 与 uninstall 使用的清单必须覆盖每个仓库单元。
 units=("$unit_dir"/*.service "$unit_dir"/*.timer)
 diff -u <(grep -Ev '^(#|$)' "$repo/systemd-user-units.txt" | LC_ALL=C sort) \
         <(printf '%s\n' "${units[@]##*/}" | LC_ALL=C sort)
-env -i PATH="$PATH" HOME="$test_home" XDG_RUNTIME_DIR="$fixture/run" \
-    SYSTEMD_UNIT_PATH="$unit_dir:" systemd-analyze --user verify --man=no --recursive-errors=no "${units[@]}"
+analyze verify --man=no --recursive-errors=no "${units[@]}"
 printf 'systemd 用户单元验证通过: %d\n' "${#units[@]}"

@@ -97,7 +97,7 @@ Git 标签指向已提交版本。尚未提交的内容需要单独备份。[git
 systemctl --user list-timers --all
 ```
 
-确认需要自动提交时，去掉 `--dry-run` 执行。裸 `--enable-units` 会启用清单中所有可启用单元，其中包括依赖本地项目的 `aur-local-check.timer`。仅在需要退出登录后继续运行用户管理器时配置 linger。日志、周期与停用方法见 [定时提交](autocommit.md)。
+确认需要自动提交时，去掉 `--dry-run` 执行。裸 `--enable-units` 会启用清单中所有可启用单元。`aur-local-check.timer` 仅在 `~/Projects/aur-local/check-all.sh` 可执行时运行检查。仅在需要退出登录后继续运行用户管理器时配置 linger。日志、周期与停用方法见 [定时提交](autocommit.md)。
 
 ## 迁移旧部署
 
