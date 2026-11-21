@@ -48,7 +48,7 @@ out=$(
     {
         printf 'sleep 0.3\n'
         sleep "$IDLE"
-        printf 'source %s\nexit\n' "$SCRIPT_DIR/smoke.zsh"
+        printf 'source %q\nexit\n' "$SCRIPT_DIR/smoke.zsh"
     } | script -qec 'zsh -i' /dev/null 2>&1
 )
 
@@ -75,10 +75,10 @@ abbr_out=$(
         printf 'exit\n'
     } | script -qec 'zsh -i' /dev/null 2>&1
 )
-if printf '%s\n' "$abbr_out" | grep -q '^/home/mio/'; then
+if grep -Fxq -- "$HOME/.local/bin" <<< "${abbr_out//$'\r'/}"; then
     echo "SMOKE_PASS abbr:expansion"
 else
-    echo "SMOKE_FAIL abbr:expansion (PATH first entry not printed)" >&2
+    echo "SMOKE_FAIL abbr:expansion (user bin directory not printed)" >&2
     (( FAILURES++ ))
 fi
 
