@@ -126,6 +126,8 @@ stow --simulate --verbose --no-folding --restow -d "$PWD" -t "$HOME" home
 | 软件包选择与快照 | `tests/packages/bootstrap.sh && tests/packages/snapshot.sh` | 使用本地包管理器替身 |
 | 嵌套 Bash 和本地自动提交 | `tests/bash/startup.sh && tests/git/auto-commit.sh` | Bash、Git、flock |
 | 首次离线启动 Zsh | `tests/zsh/offline.sh` | Zsh、util-linux 的 `script` |
+| 会话快照与手动恢复 | `tests/niri/session.sh` | Bash、jq、flock，窗口和进程查询使用替身 |
+| Waybar 更新缓存与重试 | `python3 tests/waybar/updates.py` | Python、Bash、jq、flock，包管理器使用替身 |
 | 用户服务清单和命令 | `tests/config/check-units.sh` | systemd、swayosd-server，使用临时用户目录 |
 | Niri 配置 | `niri validate -c home/.config/niri/config.kdl` | Niri，生成配色为可选 include |
 | 桌面入口 | `desktop-file-validate home/.config/autostart/*.desktop home/.local/share/applications/*.desktop` | desktop-file-utils |

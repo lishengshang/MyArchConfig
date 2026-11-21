@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install interpreters and validators
-        run: sudo apt-get update && sudo apt-get install -y shellcheck fish zsh stow
+        run: sudo apt-get update && sudo apt-get install -y shellcheck fish zsh stow jq
 
       - name: Check shell and Python syntax
         run: tests/config/check-scripts.sh
@@ -38,6 +38,11 @@ jobs:
           tests/bash/startup.sh
           tests/zsh/offline.sh
           tests/git/auto-commit.sh
+
+      - name: Test Niri sessions and Waybar updates in temporary homes
+        run: |
+          tests/niri/session.sh
+          python3 tests/waybar/updates.py
 
   desktop-validate:
     name: Arch desktop configuration
