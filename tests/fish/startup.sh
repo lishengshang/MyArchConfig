@@ -17,4 +17,11 @@ for mode in -c -lc -ic; do
     run fish "$mode" 'contains -- "$HOME/.local/share/fish/generated-completions" $fish_complete_path; and not contains -- /fish/generated-completions $fish_complete_path'
     run XDG_DATA_HOME="$fixture/data" fish "$mode" 'contains -- "$XDG_DATA_HOME/fish/generated-completions" $fish_complete_path'
 done
-echo 'FISH_PASS: 登录、交互和非交互补全路径'
+paths=("$user_dir/.local/bin" "$user_dir/.local/share/uv/bin" "$user_dir/.cargo/bin" "$user_dir/.bun/bin")
+mkdir -p "${paths[@]}"
+expected=$(printf '%s\n' "${paths[@]}" "$bin")
+for inherited in "$bin" "$(IFS=:; echo "${paths[*]}:$bin")"; do
+    actual=$(run PATH="$inherited" fish -c 'source "$HOME/.config/fish/conf.d/10-paths.fish"; printf "%s\n" $PATH')
+    [[ $actual == "$expected" ]] || { echo 'Fish PATH 顺序或去重失败' >&2; exit 1; }
+done
+echo 'FISH_PASS: 登录、交互、补全路径和 PATH 去重'
