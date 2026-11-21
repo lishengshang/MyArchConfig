@@ -558,6 +558,18 @@
 
   剩余风险：① 墓碑/缓存均为路径无关的字节哈希，"同图不同字节"仍不可识别；② 低频源随机轮换命中率 ≈0 属预期（"尽量少用"的直接结果），可用 `grep '尝试 \[paiii\]' ~/.local/state/wallpaper/wallpaper.log` 观测。
 
+## P8 任务：Chrome 原生 Wayland 收尾（2026-11-05）
+
+来源：仓库负责人要求核实「Chrome 是否已是原生配置、只有密钥走 gnome」（2026-11-05 审计）。结论成立：`~/.config/chrome-flags.conf` 唯一有效 flag 是 `--password-store=gnome-libsecret`（其余为注释，wrapper `grep -v '^#'` 后只解析出这一个 token）；不加任何 ozone 参数启动实测落到 `ui/ozone/platform/wayland`；Secret Service 中存在 schema `chrome_libsecret_os_crypt_password_v2` 的 "Chrome Safe Storage" 条目。但审计同时暴露两处收尾遗漏，本批处理。
+
+~~[x] P8-1 移除 `google-chrome.desktop` 与 chrome-flags.conf 的重复密钥 flag，并把该 desktop 文件收编进 stow~~ — Agent: WorkBuddy / wb-agent-1105, 日期: 2026-11-05；修改: 新增 `home/.local/share/applications/google-chrome.desktop`（原 live 手工副本收编，三个 `Exec` 去掉 `--password-store=gnome-libsecret`；密钥 flag 只留在 `~/.config/chrome-flags.conf`，由 `/usr/bin/google-chrome-stable` wrapper 统一注入，故终端与 nirinit 裸启动同样带 flag，不再依赖 desktop 条目）；验证: `desktop-file-validate` 通过（仓库路径与 live 软链路径各一次）、`diff live→仓库版` 仅 3 行 `Exec` 变化、`stow -n` 预演仅此一处冲突、`stow` 实跑建链成功、`xdg-mime query default x-scheme-handler/https|text/html` 仍返回 `google-chrome.desktop`、`grep -c password-store` 为 flags 1 / desktop 0
+
+  剩余风险：① 该文件是系统 `google-chrome.desktop` 的手工精简副本（仅英文、`MimeType` 少了 `application/xhtml_xml`），Chrome 升级新增的 MimeType/Actions 不会自动合入，需人工比对；② `StartupWMClass=google-chrome` 取小写形态，与原生 Wayland 的 app_id 一致，若哪天退回 X11 需改回 `Google-chrome`。
+
+~~[x] P8-2 修正 nirinit 的 Chrome `app_id` 映射大小写~~ — Agent: WorkBuddy / wb-agent-1105, 日期: 2026-11-05；修改: `home/.config/nirinit/config.toml` `[launch]` 段把 `"Google-chrome"` 改为小写 `"google-chrome"`（原生 Wayland 的 app_id，实测 `niri msg --json windows` 报 `google-chrome`；XWayland 客户端 niri 取 WM_CLASS class，对照当前聚焦的 WorkBuddy 报 `WorkBuddy` 可证），并保留大写形态作 X11 兜底、同步更新过时注释；验证: `tomllib` 解析通过（`[launch]`/`[skip]` 两键齐备、无未知字段）、按真实 app_id 精确匹配 `google-chrome` → `google-chrome-stable` 命中
+
+  剩余风险：`~/.local/share/nirinit/session.json` 当前为空（每周期 1800s 才回写，属正常节奏），本次无法端到端复测恢复；若 XWayland 下 app_id 形态并非 `Google-chrome`，映射仍会失配。
+
 ## 已知但暂不处理的问题
 
 以下问题已在 2026-08-20 的 dotfiles 审查中确认，当前不在 Stow 链接修复范围内，后续按优先级处理，避免与本次部署修复混在一起：
@@ -565,6 +577,7 @@
 ~~[x] `stow -d ~/dotfiles -t ~ home` 曾整体中止、新增文件无法部署~~ — 2026-09-11 发现并同日由 P3-18 修复：在 `home/.stow-local-ignore` 增加 `\.config/waypaper/config\.ini$` 后冲突消失，stow 实跑补链成功。留档原文如下： 2026-09-11 由 WorkBuddy / wb-agent-0911 在 P3-16 期间发现：stow 预演报 `cannot stow dotfiles/home/.config/waypaper/config.ini over existing target .config/waypaper/config.ini since neither a link nor a directory`，随后 `All operations aborted`。原因是 P3-12 收编 waypaper 配置后，waypaper 运行时会用自身 schema 重写 `~/.config/waypaper/config.ini`（实测该文件已是 owner `mio` 的普通文件，且 `swww_transition_*` 五个字段被原样写回、`wallpaper` 路径也不同），链接因而断开。注意影响面：只要这一处冲突存在，**新增任何入库文件都无法用 stow 部署**（本次 P3-16 的 `config.toml` 只能按 stow 的相对链风格手工建链）。另 stow 预演还提示 `.config/scripts/wallpaper-lib.sh` 缺失待链。最终处理方式（2026-09-11，仓库负责人）：不采用 `--adopt`（会让 waypaper 的重写结果持续进入 git diff），改为让 stow **忽略**该文件——仓库内那份保留为"参考种子"，live 侧由 waypaper 自行维护。**遗留**：仓库副本与 live 会持续漂移且不再有链接关系，若将来 waypaper 配置需要随机器迁移，需另想办法（例如改名为 `.template` 由 setup 生成）。
 
 - `[ ]` 会话快照无法区分同一应用的多个窗口：nirinit 的快照只记录 `app_id`（不含窗口标题等可区分标识），所以像"两个 VS Code 窗口"这种情况，P3-18 的智能跳过只能按 app_id 整体判断 —— 其中一个已经在跑时，另一个不会被补回来（2026-09-11 实测本机快照里 `code` 确有两条）。属 nirinit 数据结构层面的限制，非本仓库脚本能解决；若将来确实需要，只能跟上游或改用能记录标题的方案。
+- `[ ]` nirinit `[launch]` 缺 VS Code 映射：`com.microsoft.VSCode` 的 app_id 不等于二进制名 `code`，按 `config.toml` 头部规则会被当成命令 exec 而静默失败（P8-1/P8-2 期间顺带核对，2026-11-05）。补一行 `"com.microsoft.VSCode" = "code"` 即可，属同类问题但不在 P8 范围内，未擅自扩改。
 - `[ ]` `~/.config/waypaper/config.ini` 现已退出 stow 管理（仅被忽略、仓库内保留为参考种子），其 live 副本与仓库副本会持续漂移且无链接关系，换机时该文件的配置不会自动带过去。见上方 waypaper 条目。
 - `[ ]` 壁纸下载去重是字节级 sha256（P7-1，含超分原图墓碑），同一张图以**不同字节**再次到达（换格式 JPG/PNG/WebP、二次重编码、EXIF/元数据差异）时无法识别为重复；要解决需引入感知哈希（pHash/dHash）与相似度阈值，属较大改动，按需另立任务。
 - `[ ]` 壁纸去重范围仅覆盖 `api-random-download` 下载目录（P7-1 已扩到该目录内全部非隐藏文件），与 `~/Pictures/Wallpapers` 其他目录（如本地随机切换池、手动收藏）之间不做重复对抗；`KEEP_COUNT` 清理移出的图，将来被同一源再次抽到时会重新入库，符合"保留最近 N 张"的滚动语义。
