@@ -16,3 +16,4 @@ swayosd.service
 swayosd-volume-watch.service
 audio-resume-guard.service
 niri-edge-switch.service
+niri-waybar.service

@@ -60,12 +60,12 @@ start() {
 snapshot() { printf '[{"app_id":"%s"}]\n' "$1" > "$data/session.json"; }
 expect_window() { jq -e --arg app "$2" 'map(.app_id) == [$app]' "$1" >/dev/null; }
 
-expected_units=(swayidle.service awww-overview-daemon.service wallpaper-theme.service
+expected_units=(swayidle.service niri-waybar.service awww-overview-daemon.service wallpaper-theme.service
                 random-api-wallpaper.timer gtk-theme-by-time.timer)
 printf '%s\n' "${expected_units[@]}" > "$fixture/expected-units"
 run "$scripts/niri-session-services.sh"
 cmp "$fixture/expected-units" "$test_home/units"
-for failed in swayidle.service awww-overview-daemon.service; do
+for failed in swayidle.service niri-waybar.service awww-overview-daemon.service; do
     : > "$test_home/units"
     if run env FAIL_UNIT="$failed" "$scripts/niri-session-services.sh"; then exit 1; fi
     cmp "$fixture/expected-units" "$test_home/units"

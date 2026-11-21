@@ -26,7 +26,7 @@ dbus-update-activation-environment --systemd \
 
 # 优先启动空闲锁屏。单个服务失败时继续请求其余单元，并向调用方返回失败。
 status=0
-for unit in swayidle.service awww-overview-daemon.service wallpaper-theme.service \
+for unit in swayidle.service niri-waybar.service awww-overview-daemon.service wallpaper-theme.service \
             random-api-wallpaper.timer gtk-theme-by-time.timer; do
     systemctl --user start "$unit" || status=1
 done
