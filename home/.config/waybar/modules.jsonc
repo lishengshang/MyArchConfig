@@ -353,7 +353,16 @@
         "type": "screenshare",
         "tooltip": true,
         "tooltip-icon-size": 24
+      },
+      {
+        "type": "audio-in",
+        "tooltip": true,
+        "tooltip-icon-size": 24
       }
+    ],
+    // Cava 读取播放输出绘制频谱，PipeWire 也将它列为音频采集流。
+    "ignore": [
+      { "type": "audio-in", "name": "cava" }
     ]
   },
 //剪贴板 - niri-clip 独立 (平铺，与 Mod+V 一致)
