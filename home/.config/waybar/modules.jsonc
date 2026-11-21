@@ -308,6 +308,7 @@
     "tooltip": false,
     "format": "{}",
     "exec": "~/.config/waybar/scripts/cava.sh",
+    "restart-interval": 3,
     "on-click": "playerctl play-pause "
   },
   //禁止熄屏
