@@ -39,6 +39,69 @@
 10. 如果共享同一个工作目录，修改前后都检查 `git status --short` 和 `git diff --name-only`；不要假设未提交修改属于自己。
 11. 如果使用独立 clone/分支，使用唯一任务 ID；合并和最终删除线状态由仓库负责人统一确认。
 
+## P11 分组件维护（2026-11-21）
+
+本轮从 `6018fdd` 开始。先提交已有的 P8、P10 和仓库规范改动，再逐项验证以下组件。
+
+~~[x] P11-1 按 Niri 会话冻结窗口布局~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。同一运行目录内第二次登录可恢复最近布局。重复启动只保留一个保存进程，中断和无效快照可找回。验证 `tests/niri/session.sh`。
+
+~~[x] P11-2 将恢复与退出的进程范围限定为当前用户~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。在模拟其他用户也有同名进程时验证退出和手动恢复。验证 `tests/niri/session.sh`。
+
+~~[x] P11-3 为 VS Code 窗口补全恢复命令~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。将桌面入口的 StartupWMClass 和 Exec 与 nirinit 配置逐项核对，保留原有 Chrome 映射。验证 `python3 tests/config/check_toml_jsonc.py`。
+
+~~[x] P11-4 补齐独立 Niri 安装的直接依赖~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。Waybar 的 checkupdates 由 pacman-contrib 提供，会话脚本使用 jq。分别检查 core、niri 和叠加 profile 的去重结果。验证 `./bootstrap.sh --dry-run --profile niri`。
+
+~~[x] P11-5 Waybar 查询失败时保留上次结果~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。旧版遇到 AUR 查询失败会把待更新数从 2 改为 1。当前覆盖无更新、首次离线、旧缓存损坏、长列表、并发刷新和故障恢复。验证 `python3 tests/waybar/updates.py`。
+
+~~[x] P11-6 修复 Fish 首次补全目录和 PATH 顺序~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。空用户目录下检查 Fish 的登录、交互和非交互入口，以及 Bash、Zsh 的登录和离线启动。Kitty 指定 Fish，Ghostty 使用登录 Shell。验证 `tests/fish/startup.sh`。
+
+~~[x] P11-7 修复 Neovim 首次离线等待~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。Git 克隆失败时交互模式仍可编辑，headless 返回 1。验证重试、复用已有管理器和 VS Code 个人设置保全。本机 34 个插件与锁文件逐项相符，复制插件树后在无网络命名空间启动成功。验证 `tests/nvim/startup.sh`。
+
+~~[x] P11-8 首次部署补齐 Fuzzel 和 Mako 的配色文件~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。原配置在空目录执行 fuzzel --check-config 返回 1。文件级部署创建本地空配色，重复部署保留已有内容。18 个 Matugen 模板在临时目录实际渲染，GTK 和 Fuzzel 的引用可解析。验证 `python3 tests/config/theme.py`。
+
+~~[x] P11-9 修复通知复制并补齐输入法和门户依赖~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。通知为空、ID 过期或服务不可用时保留剪贴板，多行正文保留末尾换行。核对 Rime 输入方案与 Access、Notification、Secret、FileChooser 四个接口的提供者。验证 `tests/mako/copy.sh`。
+
+~~[x] P11-10 复核部署全流程并接入组件回归~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。全新用户目录与旧式折叠目录均通过预演、部署、重复部署和撤链。个人设置保留。使用手册与 CI 同步列出验证入口。`tests/stow/integration.sh`、actionlint 和 Gitleaks 扫描通过。
+
+### 版本与实机验收
+
+验证环境为 Niri 26.04、Waybar 0.16.0、Neovim 0.12.6、Fish 4.9.3、Mako 1.11.0、Matugen 4.2.0、Fuzzel 1.15.0、systemd 262.2 和 Stow 2.4.1。按本机已有的 pacman 同步库查询，这九个包均无待更新项。
+
+P9-16 的旧背光授权需要管理员核实。P9-18 的录屏、休眠唤醒和实际图形会话恢复需在可中断的桌面上验收。壁纸测试使用模拟下载和显示服务，模板渲染关闭应用重载钩子。
+
+服务启动条件、合成器会话标识和包查询退出码按上游定义验证。[systemd 单元条件](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#ConditionFileIsExecutable=) · [Niri IPC](https://github.com/niri-wm/niri/blob/main/docs/wiki/IPC.md) · [Arch checkupdates](https://man.archlinux.org/man/checkupdates.8) · [paru 查询实现](https://github.com/Morganamilo/paru/blob/master/src/query.rs)
+
+Shell 路径、插件启动和桌面门户使用各自的原生配置。[Fish 路径顺序](https://fishshell.com/docs/current/cmds/fish_add_path.html) · [lazy.nvim 安装](https://lazy.folke.io/installation) · [门户选择规则](https://flatpak.github.io/xdg-desktop-portal/docs/portals.conf.html) · [Fuzzel 配置](https://man.archlinux.org/man/fuzzel.ini.5.en)
+
+### 分批提交清单
+
+| 提交 | 提交标题 | 文件 | 验证 |
+|---|---|---|---|
+| `d0f2e18` | docs(repo): 明确分批提交和暂存规范 | `AGENTS.md` | git diff --check |
+| `824dd40` | feat(mime): 登记 Codex 协议的默认处理程序 | `home/.config/mimeapps.list` | INI 解析、xdg-mime query default |
+| `3eab21f` | docs(maintenance): 归档 Chrome 原生会话配置核验（P8-2） | `MAINTENANCE_PLAN.md` | desktop-file-validate、TOML 解析 |
+| `d20841d` | feat(wallpaper): 记录图库指纹与原图历史（P10-1） | `home/.config/scripts/wallpaper-dedup.py` | Python 编译、图库与原图历史夹具 |
+| `4b49f71` | fix(wallpaper): 在应用前过滤重复下载（P10-1） | `home/.config/scripts/random-anime-wallpaper.sh` | bash -n、ShellCheck、隔离下载与应用失败重试 |
+| `139881d` | feat(wallpaper): 扩充高清横屏图源（P10-2） | `home/.config/scripts/random-anime-wallpaper.sh` | 图源 JSON 筛选与端到端替身 |
+| `ece5c92` | docs(maintenance): 归档壁纸去重与图源验证（P10-2） | `MAINTENANCE_PLAN.md` | P10 测试记录 |
+| `83b583e` | fix(systemd): 缺少本地仓库脚本时跳过定时检查（P9-17） | `HOW.md`、`home/.config/systemd/user/aur-local-check.service`、`tests/config/check-units.sh` | tests/config/check-units.sh |
+| `d89ad69` | fix(niri): 限定会话恢复和退出的进程用户（P11-2） | `home/.config/niri/scripts/nirinit-flush.sh`、`home/.config/niri/scripts/nirinit-restore.sh`、`tests/niri/session.sh` | tests/niri/session.sh |
+| `96689d4` | fix(nirinit): 补全 VS Code 窗口的启动命令（P11-3） | `home/.config/nirinit/config.toml` | 本机 Desktop Entry、TOML 解析 |
+| `8d072e3` | fix(packages): 补齐独立 Niri 配置的会话和更新依赖（P11-4） | `packages/niri.txt` | bootstrap.sh 三种 profile 预演 |
+| `1200116` | fix(niri): 按会话冻结布局并防止重复启动（P11-1） | `HOW.md`、`home/.config/niri/scripts/nirinit-restore.sh`、`home/.config/niri/scripts/nirinit-start.sh`、`tests/niri/session.sh` | tests/niri/session.sh |
+| `08c1725` | fix(waybar): 更新查询失败时保留缓存并重试（P11-5） | `home/.config/waybar/scripts/check-updates.sh`、`tests/waybar/updates.py` | python3 tests/waybar/updates.py |
+| `0499391` | ci(desktop): 加入会话恢复和更新缓存回归检查（P11-10） | `.github/workflows/lint.yml`、`HOW.md` | 工作流解析、两项桌面回归 |
+| `1ba4245` | fix(fish): 按 XDG 数据目录加载生成的补全（P11-6） | `home/.config/fish/conf.d/00-env.fish`、`tests/fish/startup.sh` | tests/fish/startup.sh |
+| `80d4d97` | fix(nvim): 首次离线启动时结束插件等待（P11-7） | `home/.config/nvim/README.md`、`home/.config/nvim/lua/config/lazy.lua`、`tests/nvim/startup.sh` | tests/nvim/startup.sh |
+| `91917a9` | fix(fish): 对齐登录环境的命令搜索顺序（P11-6） | `home/.config/fish/conf.d/10-paths.fish`、`tests/fish/startup.sh` | tests/fish/startup.sh |
+| `e54959d` | fix(stow): 首次部署时补齐必需的桌面配色文件（P11-8） | `HOW.md`、`setup.sh`、`tests/stow/integration.sh` | tests/stow/integration.sh、fuzzel --check-config |
+| `47d234b` | fix(packages): 安装 Niri 使用的门户后端（P11-9） | `packages/niri.txt` | 门户接口及软件包归属 |
+| `a2184f2` | fix(packages): 为默认输入方案安装 Rime（P11-9） | `packages/niri.txt` | fcitx5 配置及软件包归属 |
+| `4eabdc8` | fix(mako): 通知正文缺失时保留剪贴板（P11-9） | `home/.config/mako/copy-notification.sh`、`tests/mako/copy.sh` | tests/mako/copy.sh |
+| `1ef8d6d` | test(matugen): 校验默认配色和模板渲染（P11-8） | `tests/config/theme.py` | python3 tests/config/theme.py |
+| `56650fb` | ci(desktop): 核验 Shell、编辑器和主题入口（P11-10） | `.github/workflows/lint.yml`、`HOW.md` | 工作流解析、Fish、Neovim、Mako 和模板回归 |
+| 本表所在提交 | docs(maintenance): 登记组件检查结果与提交清单（P11-10） | `MAINTENANCE_PLAN.md` | 提交路径与 Git 逐批核对 |
+
 ## P9 维护审查（2026-11-21）
 
 审查基线为 `907d9e7`，共 368 个跟踪文件。范围覆盖 5 个根管理脚本、5 个软件包 profile、Shell 入口、Niri 桌面、用户服务、主题生成和文档。
@@ -583,7 +646,7 @@
 ~~[x] `stow -d ~/dotfiles -t ~ home` 曾整体中止、新增文件无法部署~~ — 2026-09-11 发现并同日由 P3-18 修复：在 `home/.stow-local-ignore` 增加 `\.config/waypaper/config\.ini$` 后冲突消失，stow 实跑补链成功。留档原文如下： 2026-09-11 由 WorkBuddy / wb-agent-0911 在 P3-16 期间发现：stow 预演报 `cannot stow dotfiles/home/.config/waypaper/config.ini over existing target .config/waypaper/config.ini since neither a link nor a directory`，随后 `All operations aborted`。原因是 P3-12 收编 waypaper 配置后，waypaper 运行时会用自身 schema 重写 `~/.config/waypaper/config.ini`（实测该文件已是 owner `mio` 的普通文件，且 `swww_transition_*` 五个字段被原样写回、`wallpaper` 路径也不同），链接因而断开。注意影响面：只要这一处冲突存在，**新增任何入库文件都无法用 stow 部署**（本次 P3-16 的 `config.toml` 只能按 stow 的相对链风格手工建链）。另 stow 预演还提示 `.config/scripts/wallpaper-lib.sh` 缺失待链。最终处理方式（2026-09-11，仓库负责人）：不采用 `--adopt`（会让 waypaper 的重写结果持续进入 git diff），改为让 stow **忽略**该文件——仓库内那份保留为"参考种子"，live 侧由 waypaper 自行维护。**遗留**：仓库副本与 live 会持续漂移且不再有链接关系，若将来 waypaper 配置需要随机器迁移，需另想办法（例如改名为 `.template` 由 setup 生成）。
 
 - `[ ]` 会话快照无法区分同一应用的多个窗口：nirinit 的快照只记录 `app_id`（不含窗口标题等可区分标识），所以像"两个 VS Code 窗口"这种情况，P3-18 的智能跳过只能按 app_id 整体判断 —— 其中一个已经在跑时，另一个不会被补回来（2026-09-11 实测本机快照里 `code` 确有两条）。属 nirinit 数据结构层面的限制，非本仓库脚本能解决；若将来确实需要，只能跟上游或改用能记录标题的方案。
-- `[ ]` nirinit `[launch]` 缺 VS Code 映射：`com.microsoft.VSCode` 的 app_id 不等于二进制名 `code`，按 `config.toml` 头部规则会被当成命令 exec 而静默失败（P8-1/P8-2 期间顺带核对，2026-11-05）。补一行 `"com.microsoft.VSCode" = "code"` 即可，属同类问题但不在 P8 范围内，未擅自扩改。
+~~[x] nirinit `[launch]` 缺 VS Code 映射~~ — P8 期间发现，2026-11-21 由 Codex Desktop / components-1121 在 P11-3 修复。验证 `com.microsoft.VSCode.desktop` 的 `StartupWMClass` 对应 `code`。
 - `[ ]` `~/.config/waypaper/config.ini` 现已退出 stow 管理（仅被忽略、仓库内保留为参考种子），其 live 副本与仓库副本会持续漂移且无链接关系，换机时该文件的配置不会自动带过去。见上方 waypaper 条目。
 ~~[x] 壁纸下载仅按 SHA-256 去重，同图换格式、重编码或换元数据时可能再次下载。~~ — P10-1 增加视觉指纹并用实图验证。
 - `[ ]` 壁纸去重覆盖 `api-random-download` 下载目录和最近 5000 张成功下载记录，其他收藏目录另行维护。大幅裁剪或重调色、已从图库删除且早于保留历史的版本可能被当作新图。
@@ -697,7 +760,7 @@
 ### P9 审查后续
 
 - `[?]` P9-16（高）背光脚本保留旧版 sudo 回退。系统管理员需核实旧授权是否仍指向用户可写文件，并迁移到受限设备权限或由 root 管理的入口。验收时检查系统规则和实体快捷键。
-- `[ ]` P9-17（中）`aur-local-check.service` 依赖仓库外的 `~/Projects/aur-local/check-all.sh`，本次在预期路径未找到可执行文件。启用其 timer 前补齐外部项目或确定缺省跳过策略。
+~~[x] P9-17 外部 aur-local 脚本缺失或不可执行时跳过定时检查~~ — Agent: Codex Desktop / components-1121，日期 2026-11-21。修改 `aur-local-check.service`、`tests/config/check-units.sh`、`HOW.md`。用 `systemd-analyze --user condition` 验证缺失、不可执行与可执行三种状态，17 个用户单元通过 verify。
 - `[ ]` P9-18（中）桌面录屏、实际休眠唤醒及跨 Wayland socket 的验证沿用 P0-4、P0-5 和 P1-5。应在可中断的图形会话内执行，记录启动、停止和恢复结果。
 
 ## 协作前置检查
