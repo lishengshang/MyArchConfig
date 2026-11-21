@@ -18,6 +18,10 @@ NIRI_CONFIG="$HOME/.config/niri/config.kdl"   # niri 配置文件
 
 SHOTEDITOR_DEFAULT="satty"                    # 默认截图编辑器：swappy 或 satty
 COPY_CMD="wl-copy"                            # 复制到剪贴板的命令
+EDITORS=()
+for editor in satty swappy; do
+    if command -v "$editor" >/dev/null; then EDITORS+=("$editor"); fi
+done
 
 # 菜单程序
 MENU_CMD='fuzzel --dmenu'
@@ -136,7 +140,7 @@ save_backend_mode() {
 }
 
 load_editor() {
-    local ed
+    local ed available
     if [[ -n "${SHOTEDITOR:-}" ]]; then
         ed="$SHOTEDITOR"
     elif [[ -f "$EDITOR_FILE" ]]; then
@@ -145,12 +149,10 @@ load_editor() {
         ed="$SHOTEDITOR_DEFAULT"
     fi
 
-    ed="${ed,,}"
-    case "$ed" in
-        swappy|satty) ;;
-        *) ed="$SHOTEDITOR_DEFAULT" ;;
-    esac
-    printf '%s\n' "$ed"
+    for available in "${EDITORS[@]}"; do
+        if [[ ${ed,,} == "$available" ]]; then printf '%s\n' "$available"; return; fi
+    done
+    printf '%s\n' "${EDITORS[0]:-}"
 }
 
 save_editor() {
@@ -159,6 +161,7 @@ save_editor() {
 
 load_edit_mode() {
     local v="yes"
+    if [[ -z "$SHOTEDITOR" ]]; then printf 'no\n'; return; fi
     if [[ -f "$EDIT_MODE_FILE" ]]; then
         v="$(<"$EDIT_MODE_FILE")"
     fi
@@ -189,18 +192,15 @@ detect_backend() {
 
 choose_editor() {
     local choice
-    choice="$(menu_prompt "$PROMPT_EDITOR" "swappy" "satty" "$LABEL_BACK")"
-    case "$choice" in
-        swappy|Swappy)
-            SHOTEDITOR="swappy"
+    choice="$(menu_prompt "$PROMPT_EDITOR" "${EDITORS[@]}" "$LABEL_BACK")"
+    local available
+    for available in "${EDITORS[@]}"; do
+        if [[ $choice == "$available" ]]; then
+            SHOTEDITOR=$available
             save_editor "$SHOTEDITOR"
-            ;;
-        satty|Satty)
-            SHOTEDITOR="satty"
-            save_editor "$SHOTEDITOR"
-            ;;
-        *) : ;;
-    esac
+            return
+        fi
+    done
 }
 
 choose_backend_mode() {
@@ -238,7 +238,7 @@ settings_menu() {
         editor_line="$LABEL_SETTINGS_EDITOR: $SHOTEDITOR"
         backend_line="$LABEL_SETTINGS_BACKEND: $backend_desc"
 
-        choice="$(menu_prompt "$PROMPT_SETTINGS" "$editor_line" "$backend_line" "$LABEL_BACK")"
+        choice="$(menu_prompt "$PROMPT_SETTINGS" ${SHOTEDITOR:+"$editor_line"} "$backend_line" "$LABEL_BACK")"
         case "$choice" in
             "$editor_line")  choose_editor ;;
             "$backend_line")
@@ -253,32 +253,26 @@ settings_menu() {
     done
 }
 
-latest_in_dir() {
-    local dir="$1"
-    find "$dir" -maxdepth 1 -type f -printf '%T@ %p\n' 2>/dev/null \
-        | sort -n | tail -1 | cut -d' ' -f2-
-}
-
 ########################
 # 剪贴板相关（Niri 编辑用）
 ########################
 
 clip_hash() {
-    wl-paste -t image/png 2>/dev/null \
-        | sha1sum 2>/dev/null \
-        | cut -d' ' -f1 2>/dev/null \
-        || echo ""
+    local digest
+    if digest=$(wl-paste -t image/png 2>/dev/null | sha1sum); then
+        printf '%s' "${digest%% *}"
+    fi
 }
 
 wait_clipboard_change() {
-    local old new i
-    old="$(clip_hash)"
-    for i in {1..200}; do   # 最多等 ~10 秒
+    local old="$1" new
+    local deadline=$((SECONDS + 60))
+    while (( SECONDS < deadline )); do
         new="$(clip_hash)"
         if [[ -n "$new" && "$new" != "$old" ]]; then
             return 0
         fi
-        sleep 0.05
+        sleep 0.2
     done
     return 1
 }
@@ -390,31 +384,18 @@ niri_capture_and_maybe_edit() {
         *)          return 0 ;;
     esac
 
-    # 不编辑：用目录里的最新文件判断 screenshot 完成
+    # 原图由 Niri 保存。只有需要把图片交给编辑器时才须等待截图完成。
     if [[ "$need_edit" != "yes" ]]; then
-        local before shot i
-        before="$(latest_in_dir "$NIRI_SHOT_DIR" || true)"
-
         niri msg action "$action"
-
-        # 循环等待文件生成。必须有超时: region 模式用户按 Esc 取消时 niri
-        # 不会写新文件, 无限轮询会以 20 forks/s 永久空转成孤儿进程。
-        # 上限 90s (用户拖选选区可能较慢); 超时则放弃本次等待。
-        for i in {1..1800}; do
-            shot="$(latest_in_dir "$NIRI_SHOT_DIR" || true)"
-            if [[ -z "$before" && -n "$shot" ]] || \
-               [[ -n "$before" && -n "$shot" && "$shot" != "$before" ]]; then
-                break
-            fi
-            sleep 0.05
-        done
-        return 0
+        return
     fi
 
     # 编辑：基于剪贴板
-    niri msg action "$action"
+    local previous_clip
+    previous_clip="$(clip_hash)"
+    niri msg action "$action" || return 1
 
-    if ! wait_clipboard_change; then
+    if ! wait_clipboard_change "$previous_clip"; then
         echo "等待剪贴板中的截图超时" >&2
         return 0
     fi
@@ -442,7 +423,7 @@ run_niri_flow() {
             "$LABEL_NIRI_FULL" \
             "$LABEL_NIRI_WINDOW" \
             "$LABEL_NIRI_REGION" \
-            "$edit_label" \
+            ${SHOTEDITOR:+"$edit_label"} \
             "$LABEL_SETTINGS" \
             "$LABEL_CANCEL"
         )"
@@ -561,7 +542,7 @@ run_grim_flow() {
         choice="$(menu_prompt "$PROMPT_MAIN" \
             "$LABEL_GRIM_FULL" \
             "$LABEL_GRIM_REGION" \
-            "$edit_label" \
+            ${SHOTEDITOR:+"$edit_label"} \
             "$LABEL_SETTINGS" \
             "$LABEL_CANCEL"
         )"
