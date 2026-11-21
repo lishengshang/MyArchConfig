@@ -26,8 +26,9 @@
 |---|---|---|
 | 1 | 整理 `config.jsonc` 的三栏列表、缩进和分区注释。当前左、中、右分别有 4、19、13 项，其中分隔符分别有 2、8、4 个 | 解析前后完整配置相同，三栏与 14 个分隔符的顺序逐项一致 |
 | 2 | ~~[x] P15-3 按负责人选择保留中栏常驻壁纸按钮和三个直接点击操作~~ — Codex Desktop / waybar-layout-1121，2026-11-21 | 实机可见，位于截图与剪贴板之间。左键打开 Waypaper，右键随机切换，中键运行随机壁纸下载脚本。三个绑定经替身验证，JSONC 校验通过 |
-| 3 | ~~[x] P15-4 测量 Waybar 更新模块的空闲检查和到期查询开销~~ — Codex Desktop / waybar-updates-1121，2026-11-21 | 建议沿用 60 秒间隔。实机与隔离对照见下表，中键刷新、两种包数据库变更、离线缓存和下一轮重试通过 |
-| 4 | 在现有隐私模块增加录音提示，用本机 Cava 的流验证过滤条件 | 麦克风被应用采集时显示、结束后隐藏，播放音乐时频谱不会触发录音提示 |
+| 3 | ~~[x] P15-4 测量 Waybar 更新模块的空闲检查和到期查询开销~~ — Codex Desktop / waybar-updates-1121，2026-11-21 | 负责人选择沿用 60 秒间隔。实机与隔离对照见下表，中键刷新、两种包数据库变更、离线缓存和下一轮重试通过 |
+| 4 | ~~[x] P15-5 修复本机 pacman 包事务后的 Waybar 即时刷新~~ — Codex Desktop / waybar-updates-1121，2026-11-21 | 三类包事务均通过隔离验证。系统钩子已安装并与仓库逐字节一致，当前桌面实测约 68 毫秒唤醒，4.36 秒写入新缓存 |
+| 5 | 在现有隐私模块增加录音提示，用本机 Cava 的流验证过滤条件 | 麦克风被应用采集时显示、结束后隐藏，播放音乐时频谱不会触发录音提示 |
 
 Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互。Waybar 0.16 的隐私模块文档列出了音频采集及按流名称过滤的配置。[Omarchy 抽屉配置](https://github.com/basecamp/omarchy/blob/master/config/waybar/config.jsonc#L129-L136) · [Waybar 隐私模块](https://github.com/Alexays/Waybar/blob/0.16.0/man/waybar-privacy.5.scd)
 
@@ -40,16 +41,30 @@ Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互
 | 隔离缓存计时 | 复制当前 61 字节缓存，把等待缩为 0，用真实 Bash、stat、date、jq 和 sleep 交错测量 15 组，每组 50 轮。每轮 CPU 的组均值中位数为 8.41 毫秒，单测等待循环为 1.50 毫秒。按缓存始终命中折算，每小时约 0.50 秒 CPU，改为 300 秒约省 0.40 秒 CPU |
 | 同时长对照 | 临时运行两个实例 310 秒，扣除启动输出，60 秒间隔触发 5 次，300 秒间隔触发 1 次。两者都没有调用包管理器 |
 
-当前系统的 pacman 事务钩子匹配不到模块进程，待办见 P15-5。拉长轮询会增加数据库变更的兜底等待和离线后的重试间隔。已用临时数据库核对两个时间戳，并用实际中键绑定触发临时实例。故障和并发回归通过 `python3 tests/waybar/updates.py`。
+测量时发现，已安装的 pacman 事务钩子匹配不到模块进程，见 P15-5。拉长轮询会增加数据库变更的兜底等待和离线后的重试间隔。已用临时数据库核对两个时间戳，并用实际中键绑定触发临时实例。故障和并发回归通过 `python3 tests/waybar/updates.py`。
 
-### P15-2 至 P15-4 分批提交清单
+### P15-5 包事务后的即时刷新
 
-| 批次 | 文件 | 建议提交信息 | 验证 |
+本机旧钩子按 `check-updates.sh` 匹配进程名，内核实际提供的名字为 `check-updates.s`。包事务结束后没有进程收到信号。新钩子先找到 Waybar，再向其直接启动的更新脚本发送 `SIGUSR1`，通过完整 Bash 命令行识别脚本。
+
+隔离 pacman 数据库中实际安装、升级和卸载了一个临时包。旧系统钩子三次均未通知，新钩子三次均触发了刷新。回归还覆盖含空格的主目录、读取同一文件的其他进程，以及没有 Waybar 的会话。
+
+已将钩子安装到 `pacman-conf HookDir` 返回的系统目录，`cmp` 确认与仓库源文件一致，属主为 `root:root`，权限为 `0644`。在当前桌面执行已安装钩子的通知命令，缓存仍有效时，更新进程约 68 毫秒醒来，运行 `checkupdates` 和 `paru`，4.36 秒后写入新结果。60 秒轮询继续运行，Waybar 主进程和内屏顶层栏均正常。
+
+仓库根目录下可运行 `sudo install -o root -g root -m 0644 -- home/.config/waybar/scripts/waybar-updates-refresh.hook /etc/pacman.d/hooks/` 同步系统钩子。pacman 下次包事务会读取该文件。
+
+### P15-2 至 P15-5 分批提交清单
+
+~~[x] P15-6 按清单分批提交已验收的 Waybar 改动。~~ — Codex Desktop / waybar-batches-1121，2026-11-21。六批从 `726f568` 开始，涵盖四个文件。各批按路径暂存，逐一核对提交内容和验收时的文件。
+
+| 批次与提交 | 文件 | 提交信息 | 验证 |
 |---|---|---|---|
-| 1 | `home/.config/waybar/config.jsonc` | `style(waybar): 整理三栏布局的缩进和分区注释（P15-2）` | JSONC、配置逐项比对和内屏截图 |
-| 2 | `MAINTENANCE_PLAN.md`（三栏布局验收） | `docs(maintenance): 记录状态栏布局整理验收（P15-2）` | `git diff --check` |
-| 3 | `MAINTENANCE_PLAN.md`（壁纸按钮选择） | `docs(maintenance): 记录壁纸按钮常驻选择（P15-3）` | 实机位置、三个点击绑定、JSONC |
-| 4 | `MAINTENANCE_PLAN.md`（更新模块测量与钩子待办） | `docs(maintenance): 记录状态栏更新轮询实测（P15-4）` | 实机周期、隔离计时、更新模块回归 |
+| 1 · `af05794` | `home/.config/waybar/config.jsonc` | `style(waybar): 整理三栏布局的缩进和分区注释（P15-2）` | JSONC、配置逐项比对和内屏截图 |
+| 2 · `6bb4bfb` | `MAINTENANCE_PLAN.md`（三栏布局验收） | `docs(maintenance): 记录状态栏布局整理验收（P15-2）` | `git diff --check` |
+| 3 · `d669b91` | `MAINTENANCE_PLAN.md`（壁纸按钮选择） | `docs(maintenance): 记录壁纸按钮常驻选择（P15-3）` | 实机位置、三个点击绑定、JSONC |
+| 4 · `bf8fc91` | `MAINTENANCE_PLAN.md`（更新模块测量与钩子待办） | `docs(maintenance): 记录状态栏更新轮询实测（P15-4）` | 实机周期、隔离计时、更新模块回归 |
+| 5 · `0dfc011` | `home/.config/waybar/scripts/waybar-updates-refresh.hook`、`tests/waybar/pacman-hook.sh` | `fix(waybar): 恢复包事务后的即时刷新（P15-5）` | `tests/waybar/pacman-hook.sh`、`python3 tests/waybar/updates.py` |
+| 6 · 本记录所在提交 | `MAINTENANCE_PLAN.md`（包事务刷新验收） | `docs(maintenance): 记录包事务刷新验收（P15-5）` | `git diff --check` |
 
 ## 使用约定
 
@@ -778,8 +793,6 @@ Shell 路径、插件启动和桌面门户使用各自的原生配置。[Fish �
 ~~[x] P10-2 验证并补充高清横屏二次元图源~~ — Agent: Codex Desktop / wallpaper-1121，日期 2026-11-21。新增 Elaina、妖狐、mtyqx、Konachan，每源抽样三张。修复 Wallhaven 抽到超范围页码和短列表空索引的问题。Wallhaven 常规源从满足分辨率条件的随机列表中选择收藏数至少 15 的作品，热门源取近一个月榜单首页。脚本在隔离 HOME 中以真实网络成功下载四个新源和两个 Wallhaven 源。按负责人选择，meimolihan 留作样图。
 
 ## 已知但暂不处理的问题
-
-- `[ ]` P15-5 修复本机 pacman 包事务后的 Waybar 即时刷新。已安装的 `waybar-updates-refresh.hook` 按完整进程名 `check-updates.sh` 匹配，本机进程名为 `check-updates.s`。以 `pgrep` 只读验证，系统钩子的选择器未命中，仓库钩子按命令行路径匹配可以命中。当前由 60 秒轮询发现包数据库变化。
 
 - `niri-pick` 有 5 条既有 ShellCheck 完整级别提示，涉及返回值、局部变量声明和翻译格式串。已将 P13 前后输出按规则及源代码逐项对比，仓库规定的错误级检查通过。留待独立整理该脚本时处理。
 
