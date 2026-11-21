@@ -73,7 +73,7 @@ if status is-interactive
     #
     # 只预加载"工具自带补全比 carapace 更准"的关键命令，避免全量 source
     # 拖慢启动。其他命令让 carapace 兜底即可。
-    for cmd in opencode gh uv niri starship bat procs delta fd lazygit \
+    for cmd in gh uv niri starship bat procs delta fd lazygit \
                git apt dot dota y zoxide eza rg
         # 手写补全优先，其次运行时生成的补全，最后包自带的 vendor 补全。
         for completions_dir in \

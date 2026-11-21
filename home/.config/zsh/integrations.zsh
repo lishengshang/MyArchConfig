@@ -50,10 +50,10 @@ if (( $+commands[atuin] )); then
 fi
 
 # --- carapace（多 shell 通用补全引擎；输出非标准 fpath 文件，必须 source）---
-# carapace 桥接 opencode/uv/gh/deno 等命令的补全，无需为每个工具单独维护生成脚本。
+# carapace 桥接 uv/gh/deno 等命令的补全，无需为每个工具单独维护生成脚本。
 if (( $+commands[carapace] )); then
     export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
-    # 避免 carapace 覆盖 $ZDOTDIR/completions/ 下已有的手写补全（如 opencode/uv）。
+    # 避免 carapace 覆盖 $ZDOTDIR/completions/ 下已有的手写补全（如 uv）。
     # carapace 的 bridge 对这些命令可能返回空候选，而手写补全更可靠。
     local _carapace_excludes
     _carapace_excludes=($ZDOTDIR/completions/_*(N:t))

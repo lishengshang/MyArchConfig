@@ -10,7 +10,7 @@
 #   6. source completion-styles.zsh   -- compinit 行为 zstyle
 #   7. source completion-fzf-tab.zsh -- fzf-tab 样式与预览
 #
-# 外部工具（opencode/uv/gh/deno/...）的补全由 carapace 桥接统一提供，
+# 外部工具（uv/gh/deno/...）的补全由 carapace 桥接统一提供，
 # 不再为每个工具单独维护生成脚本。
 # 依赖：env.zsh（LS_COLORS 已就绪）。
 # =============================================================================

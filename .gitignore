@@ -62,7 +62,7 @@ __pycache__/
 # --- systemd wants 目录（自动生成，不跟踪）---
 *.wants/
 
-# --- opencode / agent 工作目录 ---
+# --- 本地 Agent 工作目录 ---
 .omo/
 .zcode/
 .workbuddy/

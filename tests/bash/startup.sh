@@ -4,10 +4,12 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
-mkdir -p "$fixture/.config"
+mkdir -p "$fixture/.config/opencode"
+echo 'DOTFILES_PRIVATE_FIXTURE=legacy' > "$fixture/.config/opencode/.env"
 ln -s "$repo/home/.bashrc" "$fixture/.bashrc"
 ln -s "$repo/home/.config/bash" "$fixture/.config/bash"
 cat > "$fixture/check" <<'CHECK'
+[[ ! -v DOTFILES_PRIVATE_FIXTURE ]] || exit 1
 alias ls >/dev/null || exit 1
 alias ls='echo local-override'
 source "$HOME/.bashrc"

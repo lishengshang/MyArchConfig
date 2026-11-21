@@ -114,9 +114,6 @@ function fish-update-completions -d "Generate tool-native fish completions"
 
         echo -n "  $cmd: "
 
-        # 特殊处理：opencode 的 yargs 补全是 zsh 格式，不能用
-        # （不放入 generators 表，跳过逻辑留作记录）
-
         switch $mode
             case stdout
                 if eval $gen_cmd >$out_file.tmp 2>/dev/null

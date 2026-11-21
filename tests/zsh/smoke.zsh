@@ -45,13 +45,12 @@ check "tool:fd"             '(( $+commands[fd] ))'
 check "tool:forgit"         '(( ${+functions[forgit::add]} ))'
 
 # ---------------------------------------------------------------------------
-# C. Completions registered in _comps (carapace bridges opencode/uv/gh)
+# C. Completions registered in _comps (native and Carapace completions)
 # ---------------------------------------------------------------------------
 check "comps:git"           '(( ${+_comps[git]} ))'
 check "comps:systemctl"     '(( ${+_comps[systemctl]} ))'
 check "comps:docker"        '(( ${+_comps[docker]} ))'
 check "comps:uv"            '(( ${+_comps[uv]} ))'
-check "comps:opencode"      '(( ${+_comps[opencode]} ))'
 check "comps:gh"            '(( ${+_comps[gh]} ))'
 
 # ---------------------------------------------------------------------------
