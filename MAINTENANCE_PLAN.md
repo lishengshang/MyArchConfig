@@ -30,6 +30,7 @@
 | 4 | ~~[x] P15-5 修复本机 pacman 包事务后的 Waybar 即时刷新~~ — Codex Desktop / waybar-updates-1121，2026-11-21 | 三类包事务均通过隔离验证。系统钩子已安装并与仓库逐字节一致，当前桌面实测约 68 毫秒唤醒，4.36 秒写入新缓存 |
 | 5 | ~~[x] P15-7 实测 Waybar 对普通麦克风录音和 Cava 频谱采集的识别~~ — Codex Desktop / waybar-privacy-1121，2026-11-21 | 测试前只提示屏幕共享。临时开启 `audio-in` 后 Cava 会点亮图标，按节点名过滤 `cava` 后，实际麦克风录音仍能点亮图标 |
 | 6 | ~~[x] P15-8 启用原生音频采集提示，过滤 Cava，悬停显示采集应用~~ — Codex Desktop / waybar-privacy-1121，2026-11-21 | 正式栏在麦克风采集时显示，停止后收起。用正式模块配置在独立显示上悬停，提示只列出采集程序 Parec |
+| 7 | ~~[x] P15-10 按屏幕顺序归拢右栏模块及其抽屉成员~~ — Codex Desktop / waybar-right-1121，2026-11-21 | 实机右栏 48 个可见控件的位置和尺寸逐一相同。新旧配置各实测 15 个点击和 16 个滚轮绑定 |
 
 Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互。Waybar 0.16 的隐私模块文档列出了音频采集及按流名称过滤的配置。[Omarchy 抽屉配置](https://github.com/basecamp/omarchy/blob/master/config/waybar/config.jsonc#L129-L136) · [Waybar 隐私模块](https://github.com/Alexays/Waybar/blob/0.16.0/man/waybar-privacy.5.scd)
 
@@ -82,6 +83,21 @@ Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互
 | 1 · `ef2bc9d` | `MAINTENANCE_PLAN.md`（P15-7 实测） | `docs(maintenance): 记录麦克风与频谱采集提示实测（P15-7）` | 实机三阶段、隔离会话四种状态 |
 | 2 · `8183173` | `home/.config/waybar/modules.jsonc` | `feat(waybar): 显示音频采集应用（P15-8）` | `python3 tests/config/check_toml_jsonc.py`、正式栏录音与停止 |
 | 3 · 本记录所在提交 | `MAINTENANCE_PLAN.md`（P15-8 验收记录和分批结果） | `docs(maintenance): 记录音频采集提示验收（P15-8）` | 悬停截图、`git diff --check` |
+
+### P15-10 右栏定义顺序与鼠标操作
+
+`modules.jsonc` 的右栏部分按 `modules-right` 从左到右排列。9 个主模块依次为更新、托盘、外接屏亮度、隐私、音量、蓝牙、网络、电池、电源。三个抽屉的 10 个成员紧跟各自的组，按组内 `modules` 列表排列，首项是抽屉收起时的按钮。四个栏间分隔符仍由 `modules-dividers.jsonc` 定义。整理前已备份配置和内屏截图。逐块比对了全部 33 个模块，块内参数、命令和注释逐字节一致。
+
+| 验收场景 | 结果 |
+|---|---|
+| 内屏重载 | `SIGUSR2` 重载前后都是一个 2048 × 31 的顶层栏，右栏宽 463 像素，48 个可见控件的位置和尺寸相同。紧邻重载的截图只有托盘内部有差异，五枚图标都在，其中三枚换了位置。随后壁纸定时器切换配色，右栏坐标复查一致 |
+| 点击与滚轮 | 在独立 Niri 输出上分别加载新旧右栏，实际展开亮度、音量和电源抽屉。每版各触发 15 个点击和 16 个滚轮绑定。用替身记录外部命令及参数，14 个配置为 `true` 的滚轮事件用 Waybar 子进程日志核对，两版结果逐项相同 |
+| 原生控件 | 测试托盘应用收到左键激活、中键辅助激活、右键菜单请求。两版音量滑块都将虚拟输出从 100% 调至 22%。开始采集虚拟音源时隐私图标出现，停止后收起。电池和四个栏间分隔符收到左键时均未触发命令 |
+
+| 批次与提交 | 文件 | 提交信息 | 验证 |
+|---|---|---|---|
+| 1 · `9a04ef5` | `home/.config/waybar/modules.jsonc` | `refactor(waybar): 按显示顺序归拢右栏模块定义（P15-10）` | `python3 tests/config/check_toml_jsonc.py`、内屏截图和独立会话鼠标测试 |
+| 2 · 本记录所在提交 | `MAINTENANCE_PLAN.md` 的 P15-10 记录 | `docs(maintenance): 记录右栏布局与鼠标操作验收（P15-10）` | `git diff --check` |
 
 ### P15-2 至 P15-5 分批提交清单
 
