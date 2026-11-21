@@ -20,9 +20,8 @@ font-size = 13
 font-thicken = true
 
 # ─── 颜色与光标 ──────────────────────────────────────────────────────────────
-# 使用当前已有的 Matugen 主题：~/.config/ghostty/themes/Matugen
-# 该文件由 matugen 更新时会被重新生成，Ghostty 可用 Ctrl+Shift+R 重载。
-theme = Matugen
+# 首次启动使用内置配色。Matugen 生成主题后按 Ctrl+Shift+R 重载。
+config-file = ?themes/Matugen
 cursor-style = block
 cursor-style-blink = true
 cursor-opacity = 0.95

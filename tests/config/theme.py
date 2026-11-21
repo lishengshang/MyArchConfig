@@ -20,6 +20,21 @@ def home_path(path):
     return relative
 
 
+def terminal_colors(env):
+    validation = subprocess.run(["ghostty", "+validate-config"], env=env, capture_output=True, text=True)
+    assert validation.returncode == 0, validation.stdout + validation.stderr
+    config = subprocess.check_output(["ghostty", "+show-config", "--changes-only"], env=env, text=True)
+    kitty = subprocess.run(["kitty", "+runpy",
+                            "import os; from kitty.config import load_config; "
+                            "c = load_config(os.environ['XDG_CONFIG_HOME'] + '/kitty/kitty.conf'); "
+                            "print(c.shell, c.background.as_sharp)"],
+                           env=env, check=True, capture_output=True, text=True)
+    assert "Could not find included config file" not in kitty.stderr, kitty.stderr
+    shell, background = kitty.stdout.split()
+    assert shell == "fish", shell
+    return config.splitlines(), background
+
+
 def main():
     settings = tomllib.loads((PACKAGE / ".config/matugen/config.toml").read_text())
     with tempfile.TemporaryDirectory() as directory:
@@ -34,6 +49,12 @@ def main():
         shutil.copyfile(PACKAGE / ".config/fuzzel/fuzzel.ini", fuzzel / "fuzzel.ini")
         (fuzzel / "colors.ini").touch()
         subprocess.run(["fuzzel", "--check-config"], env=env, check=True)
+
+        for relative in ("ghostty/config", "kitty/kitty.conf"):
+            target = config / relative
+            target.parent.mkdir()
+            target.symlink_to(PACKAGE / ".config" / relative)
+        terminal_colors(env)
 
         waybar = config / "waybar"
         waybar.mkdir()
@@ -69,8 +90,13 @@ def main():
         subprocess.run([reload_colors], env=env, check=True)
         assert stylesheet.read_text().startswith((waybar / "colors.css").read_text())
         assert stylesheet.stat().st_ino == initial_inode
+        ghostty, kitty = terminal_colors(env)
+        ghostty_theme = (config / "ghostty/themes/Matugen").read_text().splitlines()
+        assert next(line for line in ghostty_theme if line.startswith("background = ")) in ghostty
+        kitty_theme = (config / "kitty/themes/matugen.conf").read_text().splitlines()
+        assert f"background {kitty}" in [" ".join(line.split()) for line in kitty_theme]
         subprocess.run(["fuzzel", "--check-config"], env=env, check=True)
-        print(f"THEME_PASS: Waybar、Fuzzel 和 {len(outputs)} 个 Matugen 模板")
+        print(f"THEME_PASS: Waybar、Fuzzel、Ghostty、Kitty 和 {len(outputs)} 个 Matugen 模板")
 
 
 if __name__ == "__main__":

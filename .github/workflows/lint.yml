@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install desktop validators
-        run: pacman -Syu --needed --noconfirm niri swayosd desktop-file-utils fish neovim fuzzel matugen python
+        run: pacman -Syu --needed --noconfirm niri swayosd desktop-file-utils fish neovim fuzzel matugen ghostty kitty python
 
       - name: Test shell, editor and theme startup
         run: |
