@@ -104,7 +104,26 @@ check_dependencies() {
 }
 
 copy_to_clipboard() {
-    echo -n "$1" | wl-copy
+    printf '%s' "$1" | wl-copy
+}
+
+pick_screen_color() {
+    local output channels red green blue
+    output=$(niri msg --json pick-color 2>/dev/null) || return 1
+    channels=$(jq -er '
+        .rgb
+        | select(type == "array" and length == 3)
+        | select(all(.[]; type == "number" and . >= 0 and . <= 1))
+        | map(. * 255 | round)
+        | @tsv
+    ' <<< "$output") || return 1
+    IFS=$'\t' read -r red green blue <<< "$channels"
+
+    if [[ "$1" == "hex" ]]; then
+        printf '#%02x%02x%02x' "$red" "$green" "$blue"
+    else
+        printf 'rgb(%d, %d, %d)' "$red" "$green" "$blue"
+    fi
 }
 
 run_menu() {
@@ -151,8 +170,9 @@ if [[ "$ACTION" == "help" ]]; then
         echo "  title      点选窗口，并复制 窗口标题"
         echo "  appid      点选窗口，并复制 窗口 App ID"
         echo "  pid        点选窗口，并复制 窗口 PID"
-        echo "  hex        吸取并复制 屏幕颜色 (HEX)"
-        echo "  rgb        吸取并复制 屏幕颜色 (RGB)"
+        echo "  hex [--quiet]  吸取并复制屏幕颜色 (HEX)"
+        echo "  rgb [--quiet]  吸取并复制屏幕颜色 (RGB)"
+        echo "             --quiet 省略成功提示，取消或失败时返回非零"
         echo "  help, -h   显示此帮助信息"
     else
         echo "Usage: niri-pick[COMMAND]"
@@ -164,8 +184,9 @@ if [[ "$ACTION" == "help" ]]; then
         echo "  title      Pick and copy window Title"
         echo "  appid      Pick and copy window App ID"
         echo "  pid        Pick and copy window PID"
-        echo "  hex        Pick and copy screen color (HEX)"
-        echo "  rgb        Pick and copy screen color (RGB)"
+        echo "  hex [--quiet]  Pick and copy screen color (HEX)"
+        echo "  rgb [--quiet]  Pick and copy screen color (RGB)"
+        echo "             --quiet skips success feedback and exits nonzero on cancellation or failure"
         echo "  help, -h   Show this help message"
     fi
     exit 0
@@ -238,6 +259,7 @@ fi
 # ==========================================
 value=""
 label=""
+quiet_color=false
 
 if [[ "$ACTION" =~ ^(all|title|appid|pid)$ ]]; then
     # 根据 SOURCE 动态执行 pick-window 还是 focused-window
@@ -260,34 +282,22 @@ if [[ "$ACTION" =~ ^(all|title|appid|pid)$ ]]; then
     esac
 
 elif [[ "$ACTION" =~ ^(hex|rgb)$ ]]; then
-    if command -v hyprpicker &>/dev/null; then
-        # 优先使用 hyprpicker (修复了上个版本的正则小笔误)
-        if [[ "$ACTION" == "rgb" ]]; then
-            raw_val=$(hyprpicker --format rgb -n 2>/dev/null)
-            if [[ "$raw_val" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]]; then
-                value="rgb(${raw_val// /, })"
-            else
-                value="$raw_val"
-            fi
-            label="$LBL_COLOR_RGB"
-        else
-            value=$(hyprpicker --format hex -n 2>/dev/null)
-            label="$LBL_COLOR_HEX"
-        fi
-    else
-        # 退回 niri 原生吸色
-        output=$(niri msg pick-color 2>/dev/null)
-        case "$ACTION" in
-            hex)
-                value=$(echo "$output" | grep -Po '#[[:xdigit:]]{6}')
-                label="$LBL_COLOR_HEX" ;;
-            rgb)
-                value=$(echo "$output" | grep -Po 'rgb\([^)]+\)')
-                label="$LBL_COLOR_RGB" ;;
-        esac
+    if [[ "${2:-}" == "--quiet" ]]; then
+        quiet_color=true
     fi
-    
-    [[ -z "$value" ]] && { echo "$STR_CANCELLED"; exit 0; }
+    if ! command -v jq &>/dev/null; then
+        show_error jq
+        exit 1
+    fi
+    if ! value=$(pick_screen_color "$ACTION"); then
+        [[ "$quiet_color" == true ]] && exit 1
+        echo "$STR_CANCELLED"
+        exit 0
+    fi
+    case "$ACTION" in
+        hex) label="$LBL_COLOR_HEX" ;;
+        rgb) label="$LBL_COLOR_RGB" ;;
+    esac
 fi
 
 # ==========================================
@@ -298,7 +308,8 @@ if [[ -z "$value" ]]; then
     exit 1
 fi
 
-copy_to_clipboard "$value"
+copy_to_clipboard "$value" || exit 1
+[[ "$quiet_color" == true ]] && exit 0
 
 # 发起弹窗通知
 notify_msg=$(printf "$STR_NOTIFY_SUCC_MSG" "$label" "$value")
