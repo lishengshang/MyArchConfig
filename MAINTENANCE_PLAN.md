@@ -39,6 +39,61 @@
 10. 如果共享同一个工作目录，修改前后都检查 `git status --short` 和 `git diff --name-only`；不要假设未提交修改属于自己。
 11. 如果使用独立 clone/分支，使用唯一任务 ID；合并和最终删除线状态由仓库负责人统一确认。
 
+## P12 核心配置质量审查（2026-11-21）
+
+~~[x] P12-1 修复 Zsh 工具升级丢失初始化缓存、Fish 加载半份脚本。~~ — Codex Desktop / core-review-1121，2026-11-21。两种 Shell 都先校验语法再替换。验证 `tests/shell/init-cache.sh`，另在不同用户目录的 PTY 中运行 `tests/zsh/smoke.sh`，26 项断言和缩写展开通过。
+
+~~[x] P12-2 隔离 Niri 登录服务故障，补齐 Waybar 首次配色。~~ — Codex Desktop / core-review-1121，2026-11-21。壁纸服务失败时仍会请求空闲锁屏和其余单元。Waybar 在没有生成配色时可启动，生成配色后沿用原 inode 热重载。验证 `tests/niri/session.sh`、`python3 tests/config/theme.py`。
+
+~~[x] P12-3 修复剪贴板快捷键中的用户绝对路径，补齐独立 Niri 安装的终端和文件管理器。~~ — Codex Desktop / core-review-1121，2026-11-21。`Mod+V` 使用当前用户的 Cargo 安装目录。`Mod+Return` 和 `Mod+E` 对应的 Kitty、Nautilus 均在 Niri 包清单中。验证 `niri validate -c home/.config/niri/config.kdl` 和 `./bootstrap.sh --dry-run --profile niri`，叠加 desktop 后包名去重，默认 core 仍为 5 个包。
+
+~~[x] P12-4 修复 Niri 快捷键菜单在 Stow 文件链接下显示旧绑定的问题。~~ — Codex Desktop / core-review-1121，2026-11-21。旧菜单在仓库原子保存后仍显示原文。现在按需读取，无需登录时常驻监听。验证 `tests/niri/hotkeys.sh`，真实配置列出 153 条带标题的绑定。
+
+~~[x] P12-5 修复 Ghostty 和 Kitty 的首次配色。~~ — Codex Desktop / core-review-1121，2026-11-21。旧配置在空目录下使 Ghostty 校验退出 1，Kitty 报两处缺失文件。两者现在均可使用内置颜色，Matugen 生成后原生解析器能读到对应的背景色。验证 `python3 tests/config/theme.py`。
+
+~~[x] P12-6 移除 OpenCode 的 Shell 集成，并从整机恢复中排除其软件包。~~ — Codex Desktop / core-review-1121，2026-11-21。用临时环境文件验证 Bash、Zsh、Fish 启动时均不会加载其中的变量。快照仍记录本机安装事实，恢复预演为 187 个仓库包和 30 个外部包。部署会识别三个已撤下的仓库断链，保留普通文件和外部链接。验证见下表。
+
+~~[x] P12-7 按负责人选择为 gh、uv 启用 Fish 原生按需补全。~~ — Codex Desktop / core-review-1121，2026-11-21。验证 `tests/fish/lazy-completions.sh`，覆盖手写、生成和包自带补全、缺少原生文件时的回退以及上级进程的排除项。四组真实命令的候选与说明逐字一致。
+
+~~[x] P12-10 修复 Fish 原生补全生成失败却返回成功的问题。~~ — Codex Desktop / core-review-1121，2026-11-21。两种输出方式均使用独立临时目录，校验通过后替换。验证 `tests/fish/generate-completions.sh`，并在隔离目录用已安装的 gh、uv、procs 实际生成成功。
+
+### 设计取舍与实测
+
+| 组件 | 保留的做法与改进依据 |
+|---|---|
+| Zsh | `.zshenv` 负责环境，交互插件在 `.zshrc` 加载。补全路径变化时刷新缓存，平时复用近期的 compdump。这与 Prezto 对完整初始化和日常启动分开处理的设计一致。[Zsh 启动文件](https://zsh.sourceforge.io/Doc/Release/Files.html) · [Prezto 补全模块](https://github.com/sorin-ionescu/prezto/blob/master/modules/completion/init.zsh) |
+| Fish | 保留交互工具分层和命令原生补全。原先每次启动加载 gh 和 uv 补全分别约 44、43 ms。现在有原生文件时让 Fish 首次补全时加载，其他情况由 Carapace 回退。[Fish 补全搜索路径](https://fishshell.com/docs/current/completions.html#where-to-put-completions) · [Carapace 排除项](https://carapace-sh.github.io/carapace-bin/setup/environment.html#carapace_excludes) |
+| Niri | 保留按快捷键、窗口规则、输出和布局分文件的结构，以及可选生成配色。项目中的搜索菜单只在打开或刷新时读取配置。门户启动归属和跨桌面服务另行验收。[Niri 26.04 默认配置](https://github.com/niri-wm/niri/blob/v26.04/resources/default-config.kdl) · [官方会话示例](https://niri-wm.github.io/niri/Example-systemd-Setup.html) |
+| 终端与主题 | Kitty 指定 Fish，Ghostty 使用系统默认 Shell。生成的配色作为可选配置加载。Waybar 的运行时样式表保留热重载所需的文件标识。[Kitty 配置](https://sw.kovidgoyal.net/kitty/conf/) · [Ghostty 配置](https://ghostty.org/docs/config/reference#config-file) · [Waybar 样式](https://github.com/Alexays/Waybar/blob/master/man/waybar-styles.5.scd.in) |
+
+在无网络的临时用户目录中复用已安装的插件和生成补全，以 PTY 从启动计时到第一条 `-ic` 命令开始执行。预热 3 次、交替测量 15 次。Fish 从 195.4 ms 降至 124.6 ms，减少 70.8 ms（36%）。只切换预加载策略的原型为 114.4 ms。最终配置中 Zsh 为 106.7 ms。各用 9 个新进程测量首次 `complete -C`，`gh repo cl` 改动前后为 39.9 / 41.1 ms，`uv ru` 为 55.3 / 52.4 ms。首个可见提示符和实际键入延迟属于独立指标。[zsh-bench 的计时定义](https://github.com/romkatv/zsh-bench)
+
+本地还通过了 Stow 部署与卸载、17 个用户单元、18 个 Matugen 模板、Neovim 离线启动、Mako 剪贴板和 Waybar 更新缓存回归。变更通过 actionlint 与 Gitleaks 扫描。实际锁屏解锁、挂起恢复、浏览器共享屏幕及跨桌面登录仍需图形会话验收。
+
+### 分批提交清单
+
+共享文件按括注中的改动分批暂存。以下为工作树改动的建议顺序。
+
+| 批次 | 文件 | 提交标题 | 验证 |
+|---|---|---|---|
+| 1 | `home/.config/zsh/integrations.zsh`、`home/.config/fish/conf.d/50-tools.fish`（缓存），`tests/shell/init-cache.sh` | `fix(shell): 校验并原子替换初始化缓存（P12-1）` | `tests/shell/init-cache.sh` |
+| 2 | `tests/zsh/smoke.sh` | `test(zsh): 在任意用户目录验证缩写展开（P12-1）` | `tests/zsh/smoke.sh` |
+| 3 | `home/.config/niri/scripts/niri-session-services.sh`、`tests/niri/session.sh` | `fix(niri): 登录服务失败后继续启动其余单元（P12-2）` | `tests/niri/session.sh` |
+| 4 | `home/.config/niri/scripts/swayidle.sh` | `docs(niri): 校正空闲锁屏时序说明（P12-2）` | `bash -n` |
+| 5 | `home/.config/scripts/waybar-reload-colors.sh`、`home/.config/waybar/fallback.css`、`tests/config/theme.py`（Waybar） | `fix(waybar): 首次登录使用内置配色（P12-2）` | `python3 tests/config/theme.py` |
+| 6 | `home/.config/niri/binds.kdl`（菜单）、`home/.config/niri/config.kdl`、`home/.config/niri/scripts/niri-binds`、`home/.config/niri/scripts/auto-update-cache.sh`（删除）、`tests/niri/hotkeys.sh` | `fix(niri): 从当前配置读取快捷键菜单（P12-4）` | `tests/niri/hotkeys.sh` |
+| 7 | `home/.config/niri/binds.kdl`（剪贴板） | `fix(niri): 通过用户目录定位剪贴板程序（P12-3）` | `niri validate` |
+| 8 | `packages/niri.txt` | `fix(packages): 补齐 Niri 终端和文件管理器依赖（P12-3）` | `./bootstrap.sh --dry-run --profile niri` |
+| 9 | `home/.config/ghostty/config`、`home/.config/kitty/kitty.conf`、`tests/config/theme.py`（终端）、`.github/workflows/lint.yml`（Arch 依赖） | `fix(terminal): 兼容尚未生成的终端配色（P12-5）` | `python3 tests/config/theme.py` |
+| 10 | `.gitignore`、`home/.config/bash/bashrc`、`home/.config/fish/conf.d/00-env.fish`、`home/.config/fish/conf.d/50-tools.fish`（预加载名单）、`home/.config/fish/completions/opencode.fish`（删除）、`home/.config/fish/functions/fish-update-completions.fish`、`home/.config/zsh/.zshenv`、`home/.config/zsh/completions.zsh`、`home/.config/zsh/integrations.zsh`（工具说明）、`home/.config/zsh/completions/_opencode`（删除）、`tests/bash/startup.sh`、`tests/fish/startup.sh`、`tests/zsh/offline.sh`、`tests/zsh/smoke.zsh` | `chore(shell): 移除 OpenCode 环境加载和专用补全（P12-6）` | 三种 Shell 的启动测试 |
+| 11 | `bootstrap.sh`、`packages/snapshot.exclude`、`tests/packages/bootstrap.sh` | `fix(packages): 整机恢复跳过停用的软件包（P12-6）` | `tests/packages/bootstrap.sh` |
+| 12 | `setup.sh`、`tests/stow/integration.sh` | `fix(stow): 部署时清理已撤下的仓库断链（P12-6）` | `tests/stow/integration.sh` |
+| 13 | `home/.config/fish/conf.d/00-env.fish`（搜索路径）、`home/.config/fish/conf.d/50-tools.fish`（Carapace 与加载名单）、`home/.config/fish/functions/fish-comp-doctor.fish`、`home/.config/fish/functions/fish-update-completions.fish`（加载说明）、`tests/fish/lazy-completions.sh` | `perf(fish): 按需加载 gh 和 uv 的原生补全（P12-7）` | `tests/fish/lazy-completions.sh` |
+| 14 | `home/.config/fish/functions/fish-update-completions.fish`（生成流程）、`tests/fish/generate-completions.sh` | `fix(fish): 补全生成失败时保留旧文件并返回错误（P12-10）` | `tests/fish/generate-completions.sh` |
+| 15 | `.github/workflows/lint.yml`（回归入口） | `ci(repo): 验证工具补全和桌面快捷键（P12-3）` | `actionlint` |
+| 16 | `home/.config/fish/README.md`、`home/.config/zsh/README.md` | `docs(shell): 对齐工具缓存和补全说明（P12-1）` | 对照两个交互启动入口 |
+| 17 | `HOW.md`、`MAINTENANCE_PLAN.md` | `docs(maintenance): 登记核心配置审查和验收结果（P12-3）` | `git diff --check` |
+
 ## P11 分组件维护（2026-11-21）
 
 本轮从 `6018fdd` 开始。先提交已有的 P8、P10 和仓库规范改动，再逐项验证以下组件。
@@ -641,6 +696,11 @@ Shell 路径、插件启动和桌面门户使用各自的原生配置。[Fish �
 
 ## 已知但暂不处理的问题
 
+### P12 审查后续
+
+- `[ ]` P12-8 核对屏幕共享和文件选择器后统一门户启动。Niri 配置直接运行 GNOME 门户，发行版的 D-Bus 描述也指向 systemd 用户服务。下一次独立 Niri 登录时分别验证浏览器共享屏幕、选择文件，再决定是否撤下手动启动。[Niri 门户说明](https://niri-wm.github.io/niri/Important-Software.html#portals)
+- `[ ]` P12-9 区分 Niri 专用服务的启动与跨桌面启用。会话脚本已显式启动 5 个单元，裸 `--enable-units` 也可将它们挂入通用 `graphical-session.target`。验收应覆盖 Niri 和 KDE 分别登录时实际运行的服务与定时器。[Niri systemd 会话](https://niri-wm.github.io/niri/Example-systemd-Setup.html)
+
 以下问题已在 2026-08-20 的 dotfiles 审查中确认，当前不在 Stow 链接修复范围内，后续按优先级处理，避免与本次部署修复混在一起：
 
 ~~[x] `stow -d ~/dotfiles -t ~ home` 曾整体中止、新增文件无法部署~~ — 2026-09-11 发现并同日由 P3-18 修复：在 `home/.stow-local-ignore` 增加 `\.config/waypaper/config\.ini$` 后冲突消失，stow 实跑补链成功。留档原文如下： 2026-09-11 由 WorkBuddy / wb-agent-0911 在 P3-16 期间发现：stow 预演报 `cannot stow dotfiles/home/.config/waypaper/config.ini over existing target .config/waypaper/config.ini since neither a link nor a directory`，随后 `All operations aborted`。原因是 P3-12 收编 waypaper 配置后，waypaper 运行时会用自身 schema 重写 `~/.config/waypaper/config.ini`（实测该文件已是 owner `mio` 的普通文件，且 `swww_transition_*` 五个字段被原样写回、`wallpaper` 路径也不同），链接因而断开。注意影响面：只要这一处冲突存在，**新增任何入库文件都无法用 stow 部署**（本次 P3-16 的 `config.toml` 只能按 stow 的相对链风格手工建链）。另 stow 预演还提示 `.config/scripts/wallpaper-lib.sh` 缺失待链。最终处理方式（2026-09-11，仓库负责人）：不采用 `--adopt`（会让 waypaper 的重写结果持续进入 git diff），改为让 stow **忽略**该文件——仓库内那份保留为"参考种子"，live 侧由 waypaper 自行维护。**遗留**：仓库副本与 live 会持续漂移且不再有链接关系，若将来 waypaper 配置需要随机器迁移，需另想办法（例如改名为 `.template` 由 setup 生成）。
@@ -753,7 +813,7 @@ Shell 路径、插件启动和桌面门户使用各自的原生配置。[Fish �
 - `[ ]` baidunetdisk 9/13 连续 4 次 SIGSEGV/SIGTRAP：`coredumpctl info` 显示崩在 `upload_service` 线程处理 `baiduyunguanjia://evoked-download` 深链（SEGV_MAPERR，无符号栈），属上游 Electron 客户端 bug，本地无可修项，等更新或改用网页版。
 - `[ ]` 系统参数核查结论（无需改动，留档）：vm.swappiness=60 + zram0 zstd 16G（priority 100，实际用 1.2G→压缩后 306M）+ NVMe swap 30G 兜底（priority -1）属合理配置；pacman.conf 已有 Color、ParallelDownloads=5、DownloadUser=alpm；fstrim.timer 正常每周触发；启动 27.2s 中 firmware 11.4s + loader 7.3s 占 2/3，userspace 仅 6.0s 无可优化空间（critical-chain 无异常慢单元）。
 ~~[x] cava `theme = 'your-theme'` 占位行~~ — 2026-09-17 负责人拍板"以 matugen 取色为主"，当日由 ZCode CLI / zcode-20260917 执行：`home/.config/cava/config` 的该行转为注释态并注明拍板与恢复方法（固定主题可随时取消注释换 themes/ 下主题名）；已 `pkill cava` 由 cava.sh 自愈拉起使配置生效；matugen 模板输出目标核实为 `~/.config/cava/themes/matugen`（经 config 顶部 include 消费）。`themes/solarized_dark`、`themes/tricolor` 为备用主题文件，保留未删。
-- `[ ]` shell 工具链收敛候选（有行为变化，需拍板，未执行）：uv 补全（782KB）完全退出启动链改懒加载（首次 Tab 延迟 ~0.1s）；fnm 两连 fork（env + use default）缓存化（multishell 路径每会话变化，需改写方案）；zinit forgit 与 fzf.fish/fzf-tab 能力重叠裁剪其一；fisher 停用（5 插件已全部 vendor 进仓库，启动期无人调用）。
+- `[ ]` Shell 工具链的其余候选待定。包括 fnm 的会话初始化、forgit 与 fzf 插件的取舍，以及已入库插件的 Fisher 管理方式。gh、uv 的按需补全已在 P12-7 完成。
 ~~[x] `__pycache__` 未被 .gitignore 忽略（P5-5 期间实测）：在仓库内跑 `python3 -m py_compile home/.config/niri/scripts/*.py` 会生成 `home/.config/niri/scripts/__pycache__/`（未跟踪文件），且 `stow` 会把它当仓库内容一并部署到 `~/.config`。本次生成的目录已删除、未改动 .gitignore 以免扩大范围；建议后续补一条 `__pycache__/` 规则（CI 为全新 checkout，暂不受影响）。~~ — Codex Desktop / audit-1121，2026-11-21。P9-1 复查时 Git 已忽略缓存，现已补齐 Stow 排除和部署测试。
 
 

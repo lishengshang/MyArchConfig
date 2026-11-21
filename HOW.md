@@ -37,6 +37,8 @@ readlink -f ~/.bashrc
 
 无参数时使用 `core`。`--profile` 使用所列组合，`--snapshot` 可单独使用，也可与 profile 叠加。同一类包按名称去重。快照记录名称，实际版本由当前软件仓库决定。
 
+快照恢复会跳过 [snapshot.exclude](packages/snapshot.exclude) 中的包。OpenCode 保留在原始机器清单中，恢复时自动跳过。
+
 ```bash
 ./bootstrap.sh --dry-run --profile core,niri,desktop
 ./bootstrap.sh --profile core,niri,desktop
@@ -90,7 +92,7 @@ Git 标签指向已提交版本。尚未提交的内容需要单独备份。[git
 
 ## 用户服务
 
-部署脚本默认只安装单元文件。Niri 登录时通过会话脚本启动壁纸、空闲锁屏等服务。独立 timer 按需要启用。可启用的单元有 `[Install]` 段，完整清单见 [systemd-user-units.txt](systemd-user-units.txt)。
+部署脚本默认只安装单元文件。Niri 登录时先请求启动空闲锁屏，再逐项启动壁纸和主题服务。服务启动失败时可用 `systemctl --user --failed` 定位。独立 timer 按需要启用。可启用的单元有 `[Install]` 段，完整清单见 [systemd-user-units.txt](systemd-user-units.txt)。
 
 ```bash
 ./setup.sh --dry-run --enable-units=dotfiles-autocommit.timer
@@ -100,6 +102,10 @@ systemctl --user list-timers --all
 确认需要自动提交时，去掉 `--dry-run` 执行。裸 `--enable-units` 会启用清单中所有可启用单元。`aur-local-check.timer` 仅在 `~/Projects/aur-local/check-all.sh` 可执行时运行检查。仅在需要退出登录后继续运行用户管理器时配置 linger。日志、周期与停用方法见 [定时提交](autocommit.md)。
 
 Niri 登录时将上次的非空窗口布局存为 `${XDG_DATA_HOME:-$HOME/.local/share}/nirinit/session.prev.json`，按 `Mod+Shift+G` 恢复。本次会话的保存进程意外退出后，再次启动会将中断前的布局另存为 `session.interrupted.json`。无法解析的快照保存在同目录的 `session.invalid.*.json`。
+
+按 `Mod+Shift+/` 搜索当前快捷键。在菜单内按 `Ctrl+R` 可重新读取刚保存的绑定。
+
+首次登录使用仓库自带的 Waybar 配色。Matugen 生成 `~/.config/waybar/colors.css` 后，状态栏自动切换为壁纸配色。Ghostty 和 Kitty 首次启动使用各自的内置配色，重新加载配置后读取生成的主题。在 Ghostty 中按 `Ctrl+Shift+R` 重载。
 
 ## 迁移旧部署
 
@@ -127,11 +133,15 @@ stow --simulate --verbose --no-folding --restow -d "$PWD" -t "$HOME" home
 | 嵌套 Bash 和本地自动提交 | `tests/bash/startup.sh && tests/git/auto-commit.sh` | Bash、Git、flock |
 | 首次离线启动 Zsh | `tests/zsh/offline.sh` | Zsh、util-linux 的 `script` |
 | Fish 补全与 PATH | `tests/fish/startup.sh` | Fish、Bash |
+| Fish 按需补全、来源优先级和回退 | `tests/fish/lazy-completions.sh` | Fish、Bash、sha256sum |
+| 原生补全生成、并发和失败状态 | `tests/fish/generate-completions.sh` | Fish、Bash、GNU coreutils |
+| Shell 工具初始化缓存的升级、故障和并发读取 | `tests/shell/init-cache.sh` | Zsh、Fish、Bash |
 | Neovim 离线启动与重试 | `tests/nvim/startup.sh` | Neovim、util-linux 的 `script` |
-| 会话快照与手动恢复 | `tests/niri/session.sh` | Bash、jq、flock，窗口和进程查询使用替身 |
+| 登录服务故障、会话快照与手动恢复 | `tests/niri/session.sh` | Bash、jq、flock，服务和窗口查询使用替身 |
+| Niri 快捷键菜单和 Stow 链接 | `tests/niri/hotkeys.sh` | Bash、awk、jq |
 | Waybar 更新缓存与重试 | `python3 tests/waybar/updates.py` | Python、Bash、jq、flock，包管理器使用替身 |
 | Mako 复制通知 | `tests/mako/copy.sh` | jq，使用模拟通知和剪贴板 |
-| 渲染配色和校验 Fuzzel | `python3 tests/config/theme.py` | Matugen、Fuzzel、Python 3.11+，禁用应用钩子 |
+| 首次配色、Waybar 热重载和主题模板 | `python3 tests/config/theme.py` | Matugen、Fuzzel、Ghostty、Kitty、Python 3.11+ |
 | 用户服务清单和命令 | `tests/config/check-units.sh` | systemd、swayosd-server，使用临时用户目录 |
 | Niri 配置 | `niri validate -c home/.config/niri/config.kdl` | Niri，生成配色为可选 include |
 | 桌面入口 | `desktop-file-validate home/.config/autostart/*.desktop home/.local/share/applications/*.desktop` | desktop-file-utils |
