@@ -116,6 +116,10 @@ Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互
 
 ~~[x] P16-1 让 mpv 浮窗按视频比例自动调整尺寸。~~ — Codex Desktop / mpv-window-1121，2026-11-21。`home/.config/niri/rule.kdl` 允许 mpv 浮窗自行调整尺寸。mpv 的 Linux 配置启用 `high-quality`，将自动尺寸上限设为宽 1080、高 1920 像素，并适应 Wayland 工作区。`niri validate`、`python3 tools/check-linux.py` 及本机 Niri 下两种横屏和一种竖屏片源的浮窗尺寸与 GPU 渲染测试通过。实机验证使用内屏。
 
+## P17 Kitty 查词配色（2026-11-21）
+
+~~[x] P17-1 调亮 Kitty 中的 kd 例句和词汇标签并保留配色。~~ — Codex Desktop / kitty-kd-1121，2026-11-21。`home/.config/kitty/kitty.conf` 在主题加载后指定亮白和减亮文字的不透明度。`kitty +runpy` 读取实机配置并核对 `color15 #dfe3e7` 和 `dim_opacity 0.85`。
+
 ## 使用约定
 
 ### 任务状态
