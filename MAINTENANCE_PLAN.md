@@ -112,6 +112,10 @@ Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互
 | 5 · `0dfc011` | `home/.config/waybar/scripts/waybar-updates-refresh.hook`、`tests/waybar/pacman-hook.sh` | `fix(waybar): 恢复包事务后的即时刷新（P15-5）` | `tests/waybar/pacman-hook.sh`、`python3 tests/waybar/updates.py` |
 | 6 · 本记录所在提交 | `MAINTENANCE_PLAN.md`（包事务刷新验收） | `docs(maintenance): 记录包事务刷新验收（P15-5）` | `git diff --check` |
 
+## P16 mpv 浮窗尺寸（2026-11-21）
+
+~~[x] P16-1 让 mpv 浮窗按视频比例自动调整尺寸。~~ — Codex Desktop / mpv-window-1121，2026-11-21。`home/.config/niri/rule.kdl` 允许 mpv 浮窗自行调整尺寸。mpv 的 Linux 配置启用 `high-quality`，将自动尺寸上限设为宽 1080、高 1920 像素，并适应 Wayland 工作区。`niri validate`、`python3 tools/check-linux.py` 及本机 Niri 下两种横屏和一种竖屏片源的浮窗尺寸与 GPU 渲染测试通过。实机验证使用内屏。
+
 ## 使用约定
 
 ### 任务状态
