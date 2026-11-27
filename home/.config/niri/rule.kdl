@@ -87,8 +87,8 @@ window-rule {
 window-rule {
     match app-id="mpv"
     open-floating true
-    // default-column-width { fixed 1200; }
-    // default-window-height { fixed 750; }
+    // 让 mpv 按视频比例调整浮窗大小。
+    tiled-state false
 }
 
 // 以浮动模式打开的软件

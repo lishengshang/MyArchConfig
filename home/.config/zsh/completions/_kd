@@ -1,0 +1,25 @@
+#compdef kd
+
+_kd_complete_words() {
+    local helper=${XDG_CONFIG_HOME:-$HOME/.config}/scripts/kd-complete-words.sh
+    [[ ${#PREFIX} -ge 2 && $PREFIX != *[^a-zA-Z]* && -x $helper ]] || return 1
+
+    local -a candidates
+    candidates=( ${(f)"$("$helper" "${(L)PREFIX}")"} )
+    compadd -M 'm:{a-zA-Z}={A-Za-z}' -a candidates
+}
+
+_arguments -S -A '-*' \
+    '(-t --text)'{-t=,--text=}'[翻译长句]:待翻译文本:' \
+    '--json[以 JSON 输出]' \
+    '(-n --nocache)'{-n,--nocache}'[跳过本地缓存]' \
+    '(-T --theme)'{-T=,--theme=}'[选择配色主题]:主题:(temp canvas wudao)' \
+    '(-f --force)'{-f,--force}'[配合 --update 强制更新]' \
+    '(-s --speak)'{-s,--speak}'[朗读单词]' \
+    '--daemon[启动守护进程]' \
+    '--update[检查更新]' \
+    '--generate-config[生成配置模板]' \
+    '--edit-config[编辑配置]' \
+    '(-h --help)'{-h,--help}'[查看帮助]' \
+    '(-v --version)'{-v,--version}'[查看版本]' \
+    '*:单词:_kd_complete_words'
