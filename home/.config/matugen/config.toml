@@ -15,7 +15,18 @@ reload_apps = false
 input_path  = '~/.config/matugen/templates/starship-colors.toml'
 output_path = '~/.config/starship/colors.toml'
 # 注意：post_hook 属于 [templates.starship] 内部字段，不是独立表
-post_hook = "cat ~/.config/starship/base.toml ~/.config/starship/colors.toml > ~/.config/starship.toml"
+post_hook = '''
+starship_dir="$HOME/.config/starship"
+cat "$starship_dir/base.toml" "$starship_dir/colors.toml" > "$HOME/.config/starship.toml" || exit
+
+# VS Code 用空格填充，沿用同一份提示符布局和调色板。
+pending=$(mktemp "$starship_dir/vscode.toml.XXXXXXXX") || exit
+trap 'rm -f -- "$pending"' EXIT
+{
+    cat "$starship_dir/base.toml" "$starship_dir/colors.toml" &&
+    printf '\n[fill]\nsymbol = " "\n'
+} > "$pending" && mv -fT -- "$pending" "$starship_dir/vscode.toml"
+'''
 
 [templates.waybar]
 input_path = '~/.config/matugen/templates/colors.css'

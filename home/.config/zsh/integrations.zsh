@@ -92,6 +92,14 @@ done
 unset _conda_init
 
 # --- Starship（提示符主题，跨 shell 通用）---
+_starship_vscode_config="$HOME/.config/starship/vscode.toml"
+if [[ ${TERM_PROGRAM-} != vscode || ${TERM-} == (xterm-kitty|xterm-ghostty) || ! -r $_starship_vscode_config ]]; then
+    # 在其他终端或配色尚未生成时，清除继承的专用配置。
+    [[ ${STARSHIP_CONFIG-} == "$_starship_vscode_config" ]] && unset STARSHIP_CONFIG
+elif [[ -z ${STARSHIP_CONFIG-} ]]; then
+    export STARSHIP_CONFIG="$_starship_vscode_config"
+fi
+unset _starship_vscode_config
 # 必须在最后加载：starship init 会注册 precmd hook 接管 PROMPT，
 # 任何后续的 PROMPT 赋值都会覆盖它。
 (( $+commands[starship] )) && _zsh_cached_init starship "${commands[starship]}" starship init zsh

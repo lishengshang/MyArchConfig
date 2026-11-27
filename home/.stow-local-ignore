@@ -25,6 +25,7 @@ credentials
 \.config/niri/colors\.kdl
 \.config/waybar/(?:colors|style\.runtime)\.css
 \.config/starship/colors\.toml
+\.config/starship/vscode\.toml
 \.config/starship\.toml
 \.config/fuzzel/colors\.ini
 \.config/kitty/themes/matugen\.conf
