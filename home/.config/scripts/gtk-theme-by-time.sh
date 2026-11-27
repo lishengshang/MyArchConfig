@@ -3,8 +3,8 @@
 # gtk-theme-by-time.sh — 按本地时钟切换 GTK 明暗主题 (18:00-07:00 为暗)。
 #
 # 功能: 通过 gsettings 切换 color-scheme/gtk-theme，并保护 Matugen 生成的
-#   Adwaita-Matugen-* 图标主题；有实际变更时才重启 fcitx5 刷新输入法外观。
-# 依赖: gsettings、fcitx5-remote、pgrep；GTK3 Adwaita 主题可选 (缺失时回退 Breeze)。
+#   Adwaita-Matugen-* 图标主题。
+# 依赖: gsettings、pgrep；GTK3 Adwaita 主题可选 (缺失时回退 Breeze)。
 # 调用方: gtk-theme-by-time.timer (每天 07:00/18:00)。
 # 说明: 有意用 gsettings 而非改 Stow 管理的 settings.ini，不碰仓库与 KDE/Qt 配置；
 #   gtk-theme 由本脚本独占管理 (matugen-update.sh 只生成 CSS 颜色, 不写 gtk-theme)。
@@ -51,8 +51,7 @@ for key in color-scheme gtk-theme; do
     fi
 done
 
-# 幂等写入: 已是目标值则跳过, 全部无变更时不重启 fcitx5 (手动重复运行/
-# timer 重复触发时避免无谓的输入法重启)。
+# 幂等写入: 已是目标值则跳过。
 changed=false
 gset_if_changed() {
     local key="$1" value="$2" current
@@ -72,9 +71,4 @@ if [[ "$current_icon_theme" != Adwaita-Matugen-* ]]; then
     gsettings set org.gnome.desktop.interface icon-theme Adwaita
     changed=true
 fi
-# 仅在实际变更时刷新输入法外观; 未变更时跳过, 不白重启一次。
-if [[ "$changed" == true ]]; then
-    fcitx5-remote -r >/dev/null 2>&1 || true
-fi
-
 printf 'GTK theme: %s (mode=%s, hour=%02d, changed=%s)\n' "$gtk_theme" "$mode" "$hour" "$changed"

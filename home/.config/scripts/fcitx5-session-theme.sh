@@ -2,41 +2,99 @@
 #
 # fcitx5-session-theme.sh — 按会话类型选择 Fcitx5 ClassicUI 主题。
 #
-# 功能: 把对应会话的 classicui-{niri,kde}.conf 原子安装为运行时
-#   classicui.conf，仅在内容变化时重启 fcitx5 生效。
-# 用法: $0 niri|kde   (niri 会话启动 / stop-niri-session-services.sh 切 KDE 时调用)
-# 依赖: install、cmp、fcitx5-remote
-# 说明: 运行时 classicui.conf 有意由本脚本生成并被 Stow 忽略，
-#   两份源 profile 保留在 dotfiles 仓库中。
+# 功能: 原子更新运行时 classicui.conf，并让正在运行的 ClassicUI 重读主题。
+# 用法: $0 niri [light|dark] [--refresh] | kde
+# Niri 启动读取 Matugen 的明暗状态。换壁纸时 --refresh 强制重读已更新的主题。
 #
 # Select the Fcitx5 ClassicUI theme for the current desktop session.
 set -Eeuo pipefail
 
 session="${1:-}"
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5/conf"
+mode="${2:-}"
+refresh="${3:-}"
 case "$session" in
-    niri) profile="$config_dir/classicui-niri.conf" ;;
-    kde) profile="$config_dir/classicui-kde.conf" ;;
-    *)
-        echo "用法: $0 niri|kde" >&2
-        exit 2
+    niri)
+        if [[ -z "$mode" ]]; then
+            mode_file="$HOME/.cache/matugen-strategy/mode"
+            mode=dark
+            if [[ -r "$mode_file" ]] && grep -Eq '^[[:space:]]*light[[:space:]]*$' "$mode_file"; then
+                mode=light
+            fi
+        fi
+        if [[ "$mode" != light && "$mode" != dark ]] ||
+            [[ -n "$refresh" && "$refresh" != --refresh ]] || (( $# > 3 )); then
+            printf '用法: %s niri [light|dark] [--refresh]\n' "$0" >&2
+            exit 2
+        fi
         ;;
+    kde)
+        if (( $# != 1 )); then
+            printf '用法: %s kde\n' "$0" >&2
+            exit 2
+        fi
+        ;;
+    *) printf '用法: %s niri [light|dark] [--refresh] | kde\n' "$0" >&2; exit 2 ;;
 esac
 
-[[ -r "$profile" ]] || { echo "Fcitx5 profile not found: $profile" >&2; exit 1; }
-
 target="$config_dir/classicui.conf"
-tmp="$config_dir/.classicui.conf.tmp.$$"
-# 异常退出时清理临时文件, 不在配置目录留残留
+profile="$config_dir/classicui-$session.conf"
+mkdir -p -- "$config_dir"
+exec {profile_lock}>"$config_dir/.classicui.lock"
+flock -x "$profile_lock"
+tmp=$(mktemp "$config_dir/.classicui.conf.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
-mkdir -p "$config_dir"
 
-if [[ ! -f "$target" ]] || ! cmp -s "$profile" "$target"; then
-    install -m 600 -- "$profile" "$tmp"
-    mv -f -- "$tmp" "$target"
-    # 仅在实际变更时重启: 会话启动反复调用时避免无谓重启输入法进程。
-    # fcitx5 未运行时 -r 失败被静默，主题在下次启动时自然生效。
-    fcitx5-remote -r >/dev/null 2>&1 || true
+# Returning from KDE uses the Niri defaults. An existing Niri profile keeps
+# the user's settings outside the theme keys.
+if [[ "$session" == niri && -f "$target" ]] &&
+    ! grep -Eq '^[[:space:]]*Theme[[:space:]]*=[[:space:]]*plasma[[:space:]]*$' "$target"; then
+    profile="$target"
+fi
+if [[ ! -r "$profile" ]]; then
+    printf 'Fcitx5 profile not readable: %s\n' "$profile" >&2
+    exit 1
 fi
 
-printf 'Fcitx5 session theme profile: %s\n' "$session"
+if [[ "$session" == niri ]]; then
+    theme="Matugen-${mode^}"
+    # Share the explicit selection with GTK's client-side panel, which reads Theme.
+    awk -v theme="$theme" '
+        /^[[:space:]]*Theme[[:space:]]*=/ { print "Theme=" theme; found_theme = 1; next }
+        /^[[:space:]]*DarkTheme[[:space:]]*=/ { print "DarkTheme=Matugen-Dark"; found_dark_theme = 1; next }
+        /^[[:space:]]*UseDarkTheme[[:space:]]*=/ { print "UseDarkTheme=False"; found_selector = 1; next }
+        { print }
+        END {
+            if (!found_theme) print "Theme=" theme
+            if (!found_dark_theme) print "DarkTheme=Matugen-Dark"
+            if (!found_selector) print "UseDarkTheme=False"
+        }
+    ' "$profile" >"$tmp"
+else
+    theme=plasma
+    cp -- "$profile" "$tmp"
+fi
+
+if ! cmp -s "$tmp" "$target"; then
+    mv -Tf -- "$tmp" "$target"
+elif [[ "$refresh" != --refresh ]]; then
+    exit 0
+fi
+
+# Query the bus daemon so an absent Fcitx5 stays absent.
+if ! owner=$(busctl --user --timeout=2s call org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus NameHasOwner s org.fcitx.Fcitx5); then
+    printf 'Fcitx5 ClassicUI: cannot check session D-Bus ownership\n' >&2
+    exit 1
+fi
+if [[ "$owner" == 'b false' ]]; then
+    printf 'Fcitx5 ClassicUI theme saved for next launch: %s\n' "$theme"
+    exit 0
+fi
+if ! busctl --user --timeout=2s --auto-start=no call org.fcitx.Fcitx5 /controller \
+    org.fcitx.Fcitx.Controller1 ReloadAddonConfig s classicui; then
+    printf 'Fcitx5 ClassicUI: could not reload theme %s\n' "$theme" >&2
+    exit 1
+fi
+
+printf 'Fcitx5 ClassicUI theme reloaded: %s\n' "$theme"
