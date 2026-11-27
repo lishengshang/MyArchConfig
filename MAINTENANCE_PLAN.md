@@ -124,6 +124,27 @@ Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互
 
 ~~[x] P18-1 为 Zsh 和 Fish 添加 kd 的参数与离线单词补全。~~ — Codex Desktop / kd-completion-1121，2026-11-21。补全文件为 `home/.config/zsh/completions/_kd` 和 `home/.config/fish/completions/kd.fish`，共用 `home/.config/scripts/kd-complete-words.sh` 只读查询本地词库。已通过两种 shell 的参数、主题值和单词候选测试，以及 `zsh -n`、`fish -n` 和 `sh -n`。
 
+## P19 Matugen 与 Fcitx5 取色验收（2026-11-27）
+
+~~[x] P19-1 实测 Matugen 壁纸取色与 Fcitx5 ClassicUI 生效链路。~~ — Codex Desktop / matugen-audit-1127，2026-11-27。实机 Niri 26.04、Matugen 4.2.0、Fcitx5 5.1.23。当前壁纸与取色记录一致，当轮 18 份主模板与 Fcitx5 明暗主题均已写出。Niri 日志确认重读配置，Waybar 运行样式包含当轮配色。实际输入方案为 Rime，当前界面为 ClassicUI，Portal 偏好深色。实机检查为只读，切换与故障复现在隔离环境执行。
+
+| 验收场景 | 实测结果 |
+|---|---|
+| 取色与产物 | 5 张本机壁纸、7 张测试图覆盖暗色、灰度、冷暖色、混色、4K JPEG 和 WebP。12 张均生成 18 份主产物和两份 Fcitx5 主题。逐张验证 Fuzzel、Niri，以及 Waybar 样式和 Starship 拼接。与原图直接提取相比，5 张种子色不同，2 张最终主色不同。另用四色图跑通菜单的 9 种策略及各自亮暗两种渲染。 |
+| 耗时 | 隔离环境 6 次冷处理的中位数为 336 毫秒，另 6 张已预缓存样本的应用中位数为 226 毫秒。12 次同图跳过的中位数为 11 毫秒。冷处理与预缓存使用不同图片，计时为脚本退出耗时，异步图标生成和界面重绘未计入。 |
+| 连续切换和重生成 | 实际菜单脚本依次选择亮色、暗色。第二次更新了模式文件，但守护把相同正文的强制请求当成重复，主题停在亮色。删掉生成文件再执行 `-f` 会退出 0，文件仍缺失。同路径覆盖图片后普通调用也会跳过。 |
+| 预缓存、失败和并发 | 冷 `--cache-only` 写出全部主模板并调用钩子，后续应用再次执行钩子。加 `--dry-run` 实测能仅导出 JSON。损坏图片返回失败并保留上次成功记录，但会先改写锁屏使用的壁纸链接。另以受控时序复现守护读文件与启动监听之间漏掉事件，以及 PID 锁写入所有者之前被另一实例抢占。 |
+| Fcitx5 热更新 | 两套文件正确使用对应调色板。隔离 Fcitx5 进程中，仓库配置脚本写入新主题后，`fcitx5-remote -r` 仍保留旧配置且未读主题文件。调用 `ReloadAddonConfig classicui` 后，同一 PID 立即读入新配置和主题文件。另在独立 KWin 虚拟输出的 XWayland 候选窗中输入 `nihao`，实测 `-r` 后背景仍为 `#1d2024`，专用重载后背景变为 `#ededf4`，两种颜色均和生成文件一致。`UseDarkTheme` 根据 Portal 选择暗色主题，Matugen 手动切暗应明确指定主题才能独立于 Portal。交互选色 `-n` 也复现了桌面使用手选颜色、Fcitx5 仍用索引 0。 |
+| 文字可读性 | 12 张图的明暗两套中，候选文字对比度为 12.60–14.80∶1，选中候选为 6.43–7.76∶1，托盘菜单选中项仅 1.31–2.67∶1。另用 6 组颜色核对 Kitty，亮红、亮绿、亮黄、亮蓝作为普通终端文字时，与终端背景的对比度约 1.05–1.42∶1。 |
+
+现有回归 `python3 tests/config/theme.py`、`python3 tests/config/check_toml_jsonc.py`、`niri validate`、`fuzzel --check-config`、`ghostty +validate-config`、`tests/config/check-units.sh`、`tests/niri/session.sh`、`tests/niri/hotkeys.sh` 及相关 Bash 语法和 ShellCheck 错误级检查通过。Fcitx5 专用重载使用同版本的真实进程与独立 D-Bus 验证。[Fcitx5 维护者给出的命令](https://github.com/fcitx/fcitx5/discussions/746) · [ClassicUI 5.1.23 主题重载与明暗选择](https://github.com/fcitx/fcitx5/blob/5.1.23/src/ui/classic/classicui.cpp#L145-L203)
+
+~~[x] P19-2 修复 Fcitx5 ClassicUI 热重载与明暗选择。~~ — Codex Desktop / matugen-fix，2026-11-28。两套主题生成后发布，Niri 以 Matugen 模式明确选择活动主题，再重载 ClassicUI 插件。GTK 定时主题独立运行，KDE 仍使用 Plasma。交互选色与桌面使用同一份调色板。隔离的真实 Fcitx5 进程验证了首次配置、保留字体、KDE 切换与生成失败保护。当前 Niri 实测同图亮暗切换及实际更换壁纸，D-Bus 返回预期主题，每次都观察到活动 `theme.conf` 被重新打开，Fcitx5 的 PID 1280809 与 Rime 输入方案始终相同。原壁纸和原模式已恢复。
+
+~~[x] P19-3 修复壁纸取色请求丢失、强制重建失效与预缓存副作用。~~ — Codex Desktop / matugen-fix，2026-11-28。同图请求有独立标识，守护合并积压请求，监听空窗由定时补查覆盖，失败有界重试。`-f` 重建主题，`--cache-only` 使用纯调色板导出，图片以纳秒级文件状态识别修改。取色写入串行执行，后台钩子不继承锁。实机同图由亮色 `#8e4954` 切回暗色 `#ffb2bb`，临时换壁纸后主色为 `#83d5c6`，已预取的 JSON 原样复用，18 份主模板及当前状态在预取阶段未变。删除 Waybar 生成色表后，`-f` 恢复了文件与合并样式。`python3 tests/config/wallpaper-theme.py`、`python3 tests/config/theme.py`、Niri 会话与快捷键测试、配置校验、systemd 用户单元和脚本检查通过。新回归已接入 Arch CI。
+
+- `[ ]` P19-4 修正 Fcitx5 托盘菜单和 Kitty ANSI 亮色的文字对比度。
+
 ## 使用约定
 
 ### 任务状态
