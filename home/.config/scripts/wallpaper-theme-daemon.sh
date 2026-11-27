@@ -9,6 +9,9 @@ BLUR_UPDATE="$HOME/.config/scripts/niri-set-overview-blur-dark-bg.sh"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 REQUEST_DIR="$RUNTIME_DIR/wallpaper-theme"
 REQUEST_FILE="$REQUEST_DIR/request"
+REQUEST_CHECK_SECONDS=2
+RETRY_DELAY_SECONDS=4
+MAX_ATTEMPTS=3
 
 # The unit may be enabled globally because the user manager lingers.  Do not
 # keep a Niri-only worker alive in KDE or another desktop session.
@@ -18,42 +21,80 @@ fi
 
 mkdir -p "$REQUEST_DIR"
 
-process_request() {
+apply_colors() {
     local force wallpaper
-    [[ -r "$REQUEST_FILE" ]] || return 0
+    local -a options=()
     {
         IFS= read -r force || true
         IFS= read -r wallpaper || true
-    } < "$REQUEST_FILE"
-
-    if [[ "$force" == force ]]; then
-        if [[ -n "$wallpaper" ]]; then
-            "$MATUGEN_UPDATE" -f "$wallpaper" >/dev/null 2>&1 || true
-        else
-            "$MATUGEN_UPDATE" -f >/dev/null 2>&1 || true
-        fi
-    else
-        if [[ -n "$wallpaper" ]]; then
-            "$MATUGEN_UPDATE" "$wallpaper" >/dev/null 2>&1 || true
-        else
-            "$MATUGEN_UPDATE" >/dev/null 2>&1 || true
-        fi
-    fi
-
-    # 模糊背景属于非关键任务，放在主题生成之后，并继承 systemd 的低资源权重。
-    "$BLUR_UPDATE" >/dev/null 2>&1 || true
+    } <<< "$1"
+    [[ "$force" != force ]] || options+=(-f)
+    [[ -z "$wallpaper" ]] || options+=("$wallpaper")
+    "$MATUGEN_UPDATE" "${options[@]}"
 }
 
+watch_pid=""
+stop_watcher() {
+    if [[ -n "$watch_pid" ]]; then
+        exec {watch_fd}<&-
+        kill "$watch_pid" 2>/dev/null || true
+        wait "$watch_pid" 2>/dev/null || true
+        watch_pid=""
+    fi
+}
+
+wait_for_request() {
+    if [[ -n "$watch_pid" ]]; then
+        local status
+        IFS= read -r -t "$REQUEST_CHECK_SECONDS" -u "$watch_fd" _ && return 0
+        status=$?
+        # A timeout also checks for a request written before the watch was ready.
+        (( status > 128 )) && return 0
+        stop_watcher
+        printf '壁纸请求监听已退出，改用轮询。\n' >&2
+    fi
+    sleep "$REQUEST_CHECK_SECONDS"
+}
+
+trap stop_watcher EXIT
+trap 'exit 0' TERM INT
+exec {watch_fd}< <(exec inotifywait -m -q -e close_write,moved_to --include '(^|/)request$' "$REQUEST_DIR")
+watch_pid=$!
+
 last_request=""
+attempt=0
+retry_at=-1
 while :; do
-    current_request=$(cat "$REQUEST_FILE" 2>/dev/null || true)
+    current_request=""
+    if [[ -r "$REQUEST_FILE" ]]; then
+        current_request=$(< "$REQUEST_FILE") 2>/dev/null || true
+    fi
     if [[ -n "$current_request" && "$current_request" != "$last_request" ]]; then
-        process_request
         last_request="$current_request"
-        # 如果处理期间又来了新请求，立即进入下一轮；否则等待文件事件。
+        attempt=0
+        retry_at=$SECONDS
+    fi
+    if [[ -n "$current_request" ]] && (( retry_at >= 0 && SECONDS >= retry_at )); then
+        (( attempt += 1 ))
+        if apply_colors "$current_request"; then
+            retry_at=-1
+        else
+            status=$?
+            if (( attempt < MAX_ATTEMPTS )); then
+                delay=$((RETRY_DELAY_SECONDS * attempt))
+                retry_at=$((SECONDS + delay))
+                printf 'Matugen 失败（退出码 %s，第 %s 次），%s 秒后重试。\n' "$status" "$attempt" "$delay" >&2
+            else
+                retry_at=-1
+                printf 'Matugen 失败（退出码 %s），%s 次尝试用尽，等待新请求。\n' "$status" "$attempt" >&2
+            fi
+        fi
+
+        # 概览模糊按当前壁纸单独更新，与 Matugen 是否重试无关。
+        if (( attempt == 1 )); then
+            "$BLUR_UPDATE" || printf 'Niri 概览模糊更新失败（退出码 %s）。\n' "$?" >&2
+        fi
         continue
     fi
-
-    # 监听目录而不是文件，兼容请求文件的原子替换。
-    inotifywait -q -e create,close_write,moved_to "$REQUEST_DIR" >/dev/null 2>&1 || sleep 1
+    wait_for_request
 done

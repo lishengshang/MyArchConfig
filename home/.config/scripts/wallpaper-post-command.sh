@@ -21,7 +21,8 @@ if [[ -f "$WAYPAPER_CONFIG" ]]; then
 fi
 
 mkdir -p "$REQUEST_DIR"
-tmp_file="$REQUEST_FILE.tmp.$$"
+tmp_file=$(mktemp -- "$REQUEST_FILE.tmp.XXXXXXXXXX")
+trap 'rm -f -- "$tmp_file"' EXIT
 {
     if [[ "$FORCE" == true ]]; then
         printf 'force\n'
@@ -29,5 +30,8 @@ tmp_file="$REQUEST_FILE.tmp.$$"
         printf 'normal\n'
     fi
     printf '%s\n' "$wallpaper"
+    # Each submission must be visible even if the wallpaper and options match.
+    printf '%s\n' "${tmp_file##*.}"
 } > "$tmp_file"
-mv -f -- "$tmp_file" "$REQUEST_FILE"
+mv -fT -- "$tmp_file" "$REQUEST_FILE"
+trap - EXIT
