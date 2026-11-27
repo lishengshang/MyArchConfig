@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install desktop validators
-        run: pacman -Syu --needed --noconfirm niri waybar swayosd desktop-file-utils fish neovim fuzzel matugen ghostty kitty python
+        run: pacman -Syu --needed --noconfirm niri waybar swayosd desktop-file-utils fish neovim fuzzel matugen ghostty kitty python jq inotify-tools
 
       - name: Test shell, editor and theme startup
         run: |
@@ -66,6 +66,7 @@ jobs:
           tests/fish/generate-completions.sh
           tests/nvim/startup.sh
           python3 tests/config/theme.py
+          python3 tests/config/wallpaper-theme.py
 
       - name: Validate Niri configuration
         run: niri validate -c home/.config/niri/config.kdl
