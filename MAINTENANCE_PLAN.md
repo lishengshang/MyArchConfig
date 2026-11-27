@@ -120,6 +120,10 @@ Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互
 
 ~~[x] P17-1 调亮 Kitty 中的 kd 例句和词汇标签并保留配色。~~ — Codex Desktop / kitty-kd-1121，2026-11-21。`home/.config/kitty/kitty.conf` 在主题加载后指定亮白和减亮文字的不透明度。`kitty +runpy` 读取实机配置并核对 `color15 #dfe3e7` 和 `dim_opacity 0.85`。
 
+## P18 kd 补全（2026-11-21）
+
+~~[x] P18-1 为 Zsh 和 Fish 添加 kd 的参数与离线单词补全。~~ — Codex Desktop / kd-completion-1121，2026-11-21。补全文件为 `home/.config/zsh/completions/_kd` 和 `home/.config/fish/completions/kd.fish`，共用 `home/.config/scripts/kd-complete-words.sh` 只读查询本地词库。已通过两种 shell 的参数、主题值和单词候选测试，以及 `zsh -n`、`fish -n` 和 `sh -n`。
+
 ## 使用约定
 
 ### 任务状态
