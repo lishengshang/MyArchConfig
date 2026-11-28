@@ -9,6 +9,16 @@ REQUEST_DIR="$RUNTIME_DIR/wallpaper-theme"
 REQUEST_FILE="$REQUEST_DIR/request"
 FORCE=false
 
+mkdir -p "$REQUEST_DIR"
+if [[ "${1:-}" == --appearance ]]; then
+    # Keep appearance requests separate so they cannot replace a pending wallpaper.
+    tmp_file=$(mktemp -- "$REQUEST_DIR/appearance.tmp.XXXXXXXXXX")
+    trap 'rm -f -- "$tmp_file"' EXIT
+    printf '%s\n' "${tmp_file##*.}" > "$tmp_file"
+    mv -fT -- "$tmp_file" "$REQUEST_DIR/appearance"
+    exit 0
+fi
+
 if [[ "${1:-}" == "--force" ]]; then
     FORCE=true
 fi
@@ -20,7 +30,6 @@ if [[ -f "$WAYPAPER_CONFIG" ]]; then
     [[ -f "$wallpaper" ]] || wallpaper=""
 fi
 
-mkdir -p "$REQUEST_DIR"
 tmp_file=$(mktemp -- "$REQUEST_FILE.tmp.XXXXXXXXXX")
 trap 'rm -f -- "$tmp_file"' EXIT
 {

@@ -10,6 +10,8 @@
     "scminput": false
   },
   "workbench.iconTheme": "vscode-icons",
+  "workbench.colorTheme": "Dark Modern",
+  "window.autoDetectColorScheme": false,
   "files.autoSave": "onWindowChange",
   "editor.mouseWheelZoom": true,
   "powershell.promptToUpdatePowerShell": false,

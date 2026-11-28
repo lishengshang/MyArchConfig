@@ -4,7 +4,7 @@
 #
 # 功能: 原子更新运行时 classicui.conf，并让正在运行的 ClassicUI 重读主题。
 # 用法: $0 niri [light|dark] [--refresh] | kde
-# Niri 启动读取 Matugen 的明暗状态。换壁纸时 --refresh 强制重读已更新的主题。
+# Niri 启动读取会话的外观模式。换壁纸时 --refresh 强制重读已更新的主题。
 #
 # Select the Fcitx5 ClassicUI theme for the current desktop session.
 set -Eeuo pipefail
@@ -16,11 +16,9 @@ refresh="${3:-}"
 case "$session" in
     niri)
         if [[ -z "$mode" ]]; then
-            mode_file="$HOME/.cache/matugen-strategy/mode"
-            mode=dark
-            if [[ -r "$mode_file" ]] && grep -Eq '^[[:space:]]*light[[:space:]]*$' "$mode_file"; then
-                mode=light
-            fi
+            # shellcheck source=home/.config/scripts/niri-appearance-mode.sh
+            source "${BASH_SOURCE[0]%/*}/niri-appearance-mode.sh"
+            mode=$(niri_appearance_mode)
         fi
         if [[ "$mode" != light && "$mode" != dark ]] ||
             [[ -n "$refresh" && "$refresh" != --refresh ]] || (( $# > 3 )); then

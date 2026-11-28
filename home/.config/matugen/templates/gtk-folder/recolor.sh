@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
 # ==============================================================================
 # Adwaita-Matugen Icon Generator V6 (扁平化配置版)
@@ -14,7 +15,7 @@ MAIN_DARKER_SHADOW="{{colors.on_secondary.default.hex}}"
 MAIN_HILIGHT="{{colors.secondary.default.hex}}"
 INVERSE_MAIN_COLOR="{{colors.tertiary_fixed_dim.default.hex}}"
 INVERSE_MAIN_HIGHLT="{{colors.tertiary.default.hex}}"
-INVERSE_MAIN_SHADOW="{{colors.tertiary_container.default.hex}}" 
+INVERSE_MAIN_SHADOW="{{colors.tertiary_container.default.hex}}"
 PAPER_COLOR="{{colors.surface_bright.default.hex}}"
 PAPER_FOLD_COLOR="{{colors.surface_container.default.hex}}"
 # ------------------------------------------------------------------------------
@@ -223,6 +224,17 @@ s/#8ff0a4/$COLOR_AUDIO_PALE/g"
 # [三] 执行核心流程
 # ==============================================================================
 
+desktop="${XDG_CURRENT_DESKTOP:-}"
+if [[ ":${desktop,,}:" != *:niri:* && ( -n "$desktop" || -z "${NIRI_SOCKET:-}" ) ]]; then
+    exit 0
+fi
+
+export DCONF_PROFILE="$HOME/.config/niri/dconf-profile"
+[[ -r "$DCONF_PROFILE" ]] || exit 1
+mkdir -p -- "$HOME/.cache/matugen"
+exec {icon_lock}>"$HOME/.cache/matugen/icon-theme.lock"
+flock -x "$icon_lock"
+
 TEMPLATE_DIR="$HOME/.config/matugen/templates/gtk-folder/Adwaita-Matugen"
 CURRENT_THEME=$(gsettings get org.gnome.desktop.interface icon-theme | tr -d "'")
 
@@ -239,7 +251,7 @@ cp -rfL --reflink=auto --no-preserve=mode,ownership "$TEMPLATE_DIR/"* "$TARGET_D
 sed -i "s/Name=.*/Name=$TARGET_THEME/" "$TARGET_DIR/index.theme"
 
 # 2. 处理 PNG (统一使用文件夹颜色)
-find "$TARGET_DIR" -name "*.png" -print0 | xargs -0 -P0 -I {} magick "{}" \
+find "$TARGET_DIR" -name "*.png" -print0 | xargs -r0 -P0 -I {} magick "{}" \
     -channel RGB -colorspace gray -sigmoidal-contrast 10,50% \
     +level-colors "$COLOR_FOLDER_SHADOW","$COLOR_FOLDER_BODY" \
     +channel "{}"
@@ -249,37 +261,36 @@ find "$TARGET_DIR" -name "*.png" -print0 | xargs -0 -P0 -I {} magick "{}" \
 # [Group 1] Folders
 find "$TARGET_DIR/scalable" \
     \( -name "folder*.svg" -o -name "user-home*.svg" -o -name "user-desktop*.svg" -o -name "user-bookmarks*.svg" -o -name "inode-directory*.svg" \) \
-    -print0 | xargs -0 -P0 sed -i "$CMD_FOLDER"
+    -print0 | xargs -r0 -P0 sed -i "$CMD_FOLDER"
 
 # [Group 2] Network
-find "$TARGET_DIR/scalable" -name "network*.svg" -print0 | xargs -0 -P0 sed -i --follow-symlinks "$CMD_NETWORK"
+find "$TARGET_DIR/scalable" -name "network*.svg" -print0 | xargs -r0 -P0 sed -i --follow-symlinks "$CMD_NETWORK"
 
 # [Group 3] Trash
-find "$TARGET_DIR/scalable" -name "user-trash*.svg" -print0 | xargs -0 -P0 sed -i --follow-symlinks "$CMD_TRASH"
+find "$TARGET_DIR/scalable" -name "user-trash*.svg" -print0 | xargs -r0 -P0 sed -i --follow-symlinks "$CMD_TRASH"
 
 # [Group 4] Mimetypes - Script & Executable
 find "$TARGET_DIR/scalable/mimetypes" \
     \( -name "text-x-script*.svg" -o -name "application-x-executable*.svg" \) \
-    -print0 | xargs -0 -P0 sed -i "$CMD_SCRIPT"
+    -print0 | xargs -r0 -P0 sed -i "$CMD_SCRIPT"
 
 # [Group 5] Mimetypes - Addon
-find "$TARGET_DIR/scalable/mimetypes" -name "application-x-addon*.svg" -print0 | xargs -0 -P0 sed -i "$CMD_ADDON"
+find "$TARGET_DIR/scalable/mimetypes" -name "application-x-addon*.svg" -print0 | xargs -r0 -P0 sed -i "$CMD_ADDON"
 
 # [Group 6] Mimetypes - HTML
-find "$TARGET_DIR/scalable/mimetypes" -name "text-html*.svg" -print0 | xargs -0 -P0 sed -i "$CMD_HTML"
+find "$TARGET_DIR/scalable/mimetypes" -name "text-html*.svg" -print0 | xargs -r0 -P0 sed -i "$CMD_HTML"
 
 # [Group 7] Mimetypes - Font
-find "$TARGET_DIR/scalable/mimetypes" -name "font-x-generic*.svg" -print0 | xargs -0 -P0 sed -i "$CMD_FONT"
+find "$TARGET_DIR/scalable/mimetypes" -name "font-x-generic*.svg" -print0 | xargs -r0 -P0 sed -i "$CMD_FONT"
 
 # [Group 8] Mimetypes - Document
-find "$TARGET_DIR/scalable/mimetypes" -name "x-office-document*.svg" -print0 | xargs -0 -P0 sed -i "$CMD_DOC"
+find "$TARGET_DIR/scalable/mimetypes" -name "x-office-document*.svg" -print0 | xargs -r0 -P0 sed -i "$CMD_DOC"
 
 # [Group 9] Mimetypes - Presentation
-find "$TARGET_DIR/scalable/mimetypes" -name "x-office-presentation*.svg" -print0 | xargs -0 -P0 sed -i "$CMD_PRES"
+find "$TARGET_DIR/scalable/mimetypes" -name "x-office-presentation*.svg" -print0 | xargs -r0 -P0 sed -i "$CMD_PRES"
 # [Group 10] Mimetypes - Audio
-find "$TARGET_DIR/scalable/mimetypes" -name "audio-x-generic*.svg" -print0 | xargs -0 -P0 sed -i "$CMD_AUDIO"
+find "$TARGET_DIR/scalable/mimetypes" -name "audio-x-generic*.svg" -print0 | xargs -r0 -P0 sed -i "$CMD_AUDIO"
 # 4. 生成完成后再切换全局主题。
 # 主题继承 Adwaita，因此仍然保持 GNOME 图标风格；A/B 双缓冲避免 GTK
 # 在文件尚未生成完整时读取半成品。
-gsettings set org.gnome.desktop.interface icon-theme "$TARGET_THEME" >/dev/null 2>&1 || true
-exit 0
+gsettings set org.gnome.desktop.interface icon-theme "$TARGET_THEME"

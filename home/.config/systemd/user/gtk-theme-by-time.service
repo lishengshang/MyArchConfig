@@ -1,10 +1,13 @@
 [Unit]
-Description=按时段切换 GTK 亮/暗主题
-After=graphical-session.target
-PartOf=graphical-session.target
+Description=应用 Niri 明暗主题
+Requisite=niri.service
+After=niri.service graphical-session.target
+PartOf=niri.service graphical-session.target
+ConditionEnvironment=XDG_CURRENT_DESKTOP=niri
 
 [Service]
 Type=oneshot
+Environment=DCONF_PROFILE=%h/.config/niri/dconf-profile
 ExecStart=%h/.config/scripts/gtk-theme-by-time.sh
 
 # journal 日志标识（与仓内其他 unit 统一）

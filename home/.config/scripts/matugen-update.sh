@@ -4,12 +4,12 @@
 #
 # 调用方: wallpaper-theme-daemon.sh（壁纸切换请求的主消费者）与命令行手动运行。
 # 参数: [WALLPAPER] 壁纸路径；-f/--force 强制重生成；-n/--no-index 交互选色；
-#   --cache-only 只生成调色板缓存不刷新主题；未变更的壁纸默认跳过。
-# 说明: 只生成颜色产物；gtk-theme 由 gtk-theme-by-time.sh 独占管理，互不覆盖。
+#   --cache-only 只生成调色板缓存；--appearance 刷新会话明暗并保留当前主色。
 set -euo pipefail
 
 CACHE_DIR="$HOME/.cache/matugen-strategy"
 UPDATE_CACHE_DIR="$HOME/.cache/matugen-update"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/matugen"
 
 show_help() {
     cat <<'EOF'
@@ -17,6 +17,7 @@ Usage: matugen-update.sh [OPTIONS] [WALLPAPER]
   -n, --no-index   在终端交互选择主色
   -f, --force      即使壁纸和调色板相同，也重建主题
       --cache-only  只准备自动选色缓存
+      --appearance  刷新会话明暗，没有壁纸时延后
 EOF
 }
 
@@ -24,6 +25,7 @@ WALLPAPER=""
 NO_INDEX=false
 FORCE_UPDATE=false
 CACHE_ONLY=false
+APPEARANCE_ONLY=false
 ARGS=("$@")
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -31,6 +33,7 @@ while [[ $# -gt 0 ]]; do
         -n|--no-index) NO_INDEX=true ;;
         -f|--force) FORCE_UPDATE=true ;;
         --cache-only) CACHE_ONLY=true ;;
+        --appearance) APPEARANCE_ONLY=true ;;
         *) WALLPAPER="$1" ;;
     esac
     shift
@@ -39,6 +42,12 @@ done
 if [[ "$CACHE_ONLY" == true && "$NO_INDEX" == true ]]; then
     printf '%s\n' '--cache-only 与交互选色 -n 不能同时使用。' >&2
     exit 2
+fi
+
+desktop="${XDG_CURRENT_DESKTOP:-${XDG_SESSION_DESKTOP:-}}"
+if [[ "$CACHE_ONLY" == false && ( ":${desktop,,}:" == *:kde:* || ":${desktop,,}:" == *:plasma:* ) ]]; then
+    printf '%s\n' 'Matugen: KDE 会话跳过 Niri 主题更新。'
+    exit 0
 fi
 
 # 由 flock 父进程持锁，子进程及其后台主题钩子都不会继承锁。
@@ -108,10 +117,20 @@ if [ -z "$WALLPAPER" ]; then
 fi
 
 
-[[ -f "$WALLPAPER" ]] || fail "无法找到壁纸路径。"
+if [[ ! -f "$WALLPAPER" ]]; then
+    if [[ "$APPEARANCE_ONLY" == true ]]; then
+        printf '%s\n' 'Matugen: 等待可用壁纸后应用当前外观。'
+        exit 0
+    fi
+    fail "无法找到壁纸路径。"
+fi
 WALLPAPER=$(realpath -e -- "$WALLPAPER")
 STRATEGY=$(read_setting "$CACHE_DIR/type" scheme-tonal-spot)
-MODE=$(read_setting "$CACHE_DIR/mode" dark)
+MODE=dark
+if [[ ":${desktop,,}:" == *:niri:* || ( -z "$desktop" && -n "${NIRI_SOCKET:-}" ) ]]; then
+    source "$(dirname -- "${BASH_SOURCE[0]}")/niri-appearance-mode.sh"
+    MODE=$(niri_appearance_mode)
+fi
 INDEX_MODE=$(read_setting "$CACHE_DIR/index_mode" 0)
 SETTINGS_KEY=$(hash_values "$STRATEGY" "$MODE" "$INDEX_MODE")
 
@@ -119,13 +138,18 @@ SETTINGS_KEY=$(hash_values "$STRATEGY" "$MODE" "$INDEX_MODE")
 WALL_SIGNATURE=$(stat -Lc '%d:%i:%s:%y:%z' -- "$WALLPAPER")
 WALL_HASH=$(hash_values "$WALLPAPER" "$WALL_SIGNATURE")
 STATE_FILE="$UPDATE_CACHE_DIR/applied-theme"
+INCOMPLETE_FILE="$UPDATE_CACHE_DIR/apply-incomplete"
 CURRENT_WALL="$HOME/.cache/.current_wallpaper"
-LAST_WALL_HASH="" LAST_SETTINGS="" LAST_INDEX="" LAST_FINGERPRINT=""
+LAST_WALL_HASH="" LAST_SETTINGS="" LAST_INDEX="" LAST_FINGERPRINT="" LAST_WALLPAPER_FINGERPRINT=""
+LAST_SOURCE_COLOR=""
 if [[ -f "$STATE_FILE" ]]; then
-    read -r LAST_WALL_HASH LAST_SETTINGS LAST_INDEX LAST_FINGERPRINT < "$STATE_FILE" || true
+    read -r LAST_WALL_HASH LAST_SETTINGS LAST_INDEX LAST_FINGERPRINT LAST_WALLPAPER_FINGERPRINT LAST_SOURCE_COLOR \
+        < "$STATE_FILE" || true
 fi
 if [[ "$FORCE_UPDATE" == false && "$NO_INDEX" == false && "$CACHE_ONLY" == false &&
-      "$INDEX_MODE" != random && "$WALL_HASH" == "$LAST_WALL_HASH" &&
+      ! -e "$INCOMPLETE_FILE" &&
+      ( "$INDEX_MODE" != random || "$APPEARANCE_ONLY" == true ) &&
+      -n "$LAST_WALLPAPER_FINGERPRINT" && "$WALL_HASH" == "$LAST_WALL_HASH" &&
       "$SETTINGS_KEY" == "$LAST_SETTINGS" && "$(readlink -- "$CURRENT_WALL")" == "$WALLPAPER" ]]; then
     printf '%s\n' 'Wallpaper and color settings unchanged; skipping theme reload.'
     exit 0
@@ -222,9 +246,23 @@ if [[ "$NO_INDEX" == true ]]; then
     # 选色菜单走终端 stderr，JSON 单独捕获并供全部模板共用。
     extract_palette || fail "Matugen 交互选色失败，主题未更新。"
     PALETTE_FILE="$WORK_DIR/palette.json"
+    SELECTED_INDEX=manual
+elif [[ "$APPEARANCE_ONLY" == true && "$WALL_HASH" == "$LAST_WALL_HASH" &&
+        "$LAST_INDEX" == manual && "$LAST_SOURCE_COLOR" =~ ^#[[:xdigit:]]{6}$ ]]; then
+    # Reuse a source selected with -n, for which there is no automatic index.
+    SELECTED_INDEX=manual
+    PALETTE_FILE="$WORK_DIR/palette.json"
+    if ! matugen color hex "$LAST_SOURCE_COLOR" -t "$STRATEGY" -m "$MODE" \
+        --dry-run --json hex --quiet > "$PALETTE_FILE" || ! valid_palette "$PALETTE_FILE"; then
+        fail "无法恢复手选主色。"
+    fi
 else
     if [[ "$INDEX_MODE" == random ]]; then
-        select_index
+        if [[ "$APPEARANCE_ONLY" == true && "$WALL_HASH" == "$LAST_WALL_HASH" && "$LAST_INDEX" =~ ^[0-4]$ ]]; then
+            SELECTED_INDEX="$LAST_INDEX"
+        else
+            select_index
+        fi
     fi
     PALETTE_KEY=$(hash_values "$WALL_HASH" "$STRATEGY" "$MODE" "$SELECTED_INDEX")
     PALETTE_FILE="$PALETTE_CACHE_DIR/$PALETTE_KEY.json"
@@ -246,33 +284,46 @@ fi
 # 去掉壁纸路径等元数据，同时计入桌面和 Fcitx5 两套主题渲染所需的颜色。
 PALETTE_HASH=$(jq -cS '{colors, base16}' "$PALETTE_FILE" | sha256sum | cut -d ' ' -f1)
 FINGERPRINT=$(hash_values "$MODE" "$PALETTE_HASH")
+WALLPAPER_FINGERPRINT=$(jq -cS '.colors | map_values(.dark)' "$PALETTE_FILE" | sha256sum | cut -d ' ' -f1)
+SOURCE_COLOR=$(jq -r '.colors.source_color.default.color' "$PALETTE_FILE")
+if [[ -e "$INCOMPLETE_FILE" ]]; then
+    LAST_FINGERPRINT=""
+    LAST_WALLPAPER_FINGERPRINT=""
+fi
+if [[ "$FORCE_UPDATE" == true || "$FINGERPRINT" != "$LAST_FINGERPRINT" ||
+      "$WALLPAPER_FINGERPRINT" != "$LAST_WALLPAPER_FINGERPRINT" ]]; then
+    # Keep the old selection available even if a render publishes only partly.
+    touch -- "$INCOMPLETE_FILE"
+fi
 if [[ "$FORCE_UPDATE" == true || "$FINGERPRINT" != "$LAST_FINGERPRINT" ]]; then
-    # 中途失败可能已写了一部分主题。使下一次请求重新渲染，也保留上次成功记录。
-    rm -f -- "$STATE_FILE"
-    FCITX_MODE="$MODE"
-    if [[ "$MODE" == smart ]]; then
-        FCITX_MODE=$(jq -r 'if .colors.surface.default.color == .colors.surface.light.color
-            then "light" else "dark" end' "$PALETTE_FILE")
-    fi
-    matugen json "$PALETTE_FILE" -t "$STRATEGY" -m "$FCITX_MODE" ||
+    matugen json "$PALETTE_FILE" -t "$STRATEGY" -m "$MODE" ||
         fail "主题生成失败，状态未更新。"
     FCITX_UPDATE="$HOME/.config/matugen/scripts/matugen-fcitx5.sh"
     if [[ -x "$FCITX_UPDATE" ]]; then
-        "$FCITX_UPDATE" "$WALLPAPER" "$SELECTED_INDEX" "$STRATEGY" "$PALETTE_FILE" "$FCITX_MODE" ||
+        "$FCITX_UPDATE" "$WALLPAPER" "$SELECTED_INDEX" "$STRATEGY" "$PALETTE_FILE" "$MODE" ||
             fail "Fcitx5 主题应用失败。"
     fi
 else
-    printf '%s\n' 'Palette unchanged exactly; skipping theme reload.'
+    printf '%s\n' 'Desktop palette unchanged; skipping desktop theme reload.'
+fi
+if [[ "$FORCE_UPDATE" == true || "$WALLPAPER_FINGERPRINT" != "$LAST_WALLPAPER_FINGERPRINT" ]]; then
+    # Matugen's JSON importer keeps the stored default even when passed -m dark.
+    dark_palette="$WORK_DIR/dark-palette.json"
+    jq '(.colors, .base16) |= map_values(.default = .dark) |
+        .mode = "dark" | .is_dark_mode = true' "$PALETTE_FILE" > "$dark_palette"
+    matugen json "$dark_palette" --config "$CONFIG_DIR/wallpaper.toml" -t "$STRATEGY" -m dark ||
+        fail "壁纸配色生成失败，状态未更新。"
 fi
 
 ln -sfnT -- "$WALLPAPER" "$CURRENT_WALL"
 printf '%s\n' "$WALLPAPER" > "$CACHE_DIR/last_wallpaper"
 printf '%s\n' "$WALLPAPER" > "$UPDATE_CACHE_DIR/last_wallpaper_path"
-if [[ "$NO_INDEX" == true ]]; then
-    SELECTED_INDEX=manual
+if [[ "$SELECTED_INDEX" == manual ]]; then
     rm -f -- "$CACHE_DIR/current_index"
 else
     printf '%s\n' "$SELECTED_INDEX" > "$CACHE_DIR/current_index"
 fi
-printf '%s %s %s %s\n' "$WALL_HASH" "$SETTINGS_KEY" "$SELECTED_INDEX" "$FINGERPRINT" > "$WORK_DIR/applied-theme"
+printf '%s %s %s %s %s %s\n' "$WALL_HASH" "$SETTINGS_KEY" "$SELECTED_INDEX" "$FINGERPRINT" \
+    "$WALLPAPER_FINGERPRINT" "$SOURCE_COLOR" > "$WORK_DIR/applied-theme"
 mv -- "$WORK_DIR/applied-theme" "$STATE_FILE"
+rm -f -- "$INCOMPLETE_FILE"

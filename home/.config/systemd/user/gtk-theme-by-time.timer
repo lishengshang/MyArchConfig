@@ -1,11 +1,15 @@
 [Unit]
-Description=每天 07:00/18:00 切换 GTK 主题
+Description=每天 07:00/18:00 更新 Niri 明暗主题
+Requisite=niri.service
+After=niri.service graphical-session.target
+PartOf=niri.service graphical-session.target
+ConditionEnvironment=XDG_CURRENT_DESKTOP=niri
 
 [Timer]
 OnCalendar=*-*-* 07:00:00
 OnCalendar=*-*-* 18:00:00
+OnClockChange=true
+OnTimezoneChange=true
+AccuracySec=1s
 Persistent=true
 Unit=gtk-theme-by-time.service
-
-[Install]
-WantedBy=graphical-session.target

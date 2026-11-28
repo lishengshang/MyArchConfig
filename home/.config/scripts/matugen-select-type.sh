@@ -2,8 +2,7 @@
 #
 # matugen-select-type.sh — fuzzel 交互菜单，切换 Matugen 配色策略/明暗模式/主色索引。
 #
-# 功能: 弹出菜单选择后写入 ~/.cache/matugen-strategy/ 状态文件
-#   (type/mode/index_mode，与 matugen-update.sh 读取的路径一致)，
+# 功能: 明暗交给 Niri 外观入口；配色策略和主色索引写入 ~/.cache/matugen-strategy/，
 #   再异步触发 wallpaper-post-command.sh --force，由常驻的
 #   wallpaper-theme.service 低优先级完成取色与主题应用。
 # 依赖: fuzzel、notify-send、wallpaper-post-command.sh
@@ -13,9 +12,11 @@
 
 CACHE_DIR="$HOME/.cache/matugen-strategy"
 TYPE_FILE="$CACHE_DIR/type"
-MODE_FILE="$CACHE_DIR/mode"
 INDEX_MODE_FILE="$CACHE_DIR/index_mode"
 POST_UPDATE="$HOME/.config/scripts/wallpaper-post-command.sh"
+SCRIPTS_DIR=${BASH_SOURCE[0]%/*}
+# shellcheck source=home/.config/scripts/niri-appearance-mode.sh
+source "$SCRIPTS_DIR/niri-appearance-mode.sh"
 
 # --- 0. 确保缓存目录存在 ---
 if [ ! -d "$CACHE_DIR" ]; then
@@ -30,14 +31,8 @@ else
     IS_CN=false
 fi
 
-# --- 2. 读取当前模式 (Toggle) ---
-CURRENT_MODE="dark"
-if [ -f "$MODE_FILE" ]; then
-    READ_MODE=$(cat "$MODE_FILE")
-    if [[ "$READ_MODE" == "light" ]]; then
-        CURRENT_MODE="light"
-    fi
-fi
+# --- 2. 读取当前模式 ---
+CURRENT_POLICY=$(niri_appearance_policy)
 
 CURRENT_INDEX_MODE="0" # 【修改點】：預設為 0
 if [ -f "$INDEX_MODE_FILE" ]; then
@@ -49,12 +44,23 @@ fi
 
 # --- 3. 定义选项 (动态生成 Toggle 行) ---
 
-# 模式 Toggle
-if [ "$CURRENT_MODE" == "dark" ]; then
-    if [ "$IS_CN" = true ]; then MODE_OPTION=">> 切换到亮色模式"; else MODE_OPTION=">> Switch to Light"; fi
+# 标记当前选择，自动模式继续跟随时间。
+if [ "$IS_CN" = true ]; then
+    AUTO_OPTION='>> 自动跟随时间（07:00 浅色 / 18:00 深色）'
+    LIGHT_OPTION='>> 固定浅色'
+    DARK_OPTION='>> 固定深色'
+    ACTIVE_SUFFIX=' ✓ 当前'
 else
-    if [ "$IS_CN" = true ]; then MODE_OPTION=">> 切换到暗色模式"; else MODE_OPTION=">> Switch to Dark"; fi
+    AUTO_OPTION='>> Automatic (07:00 light / 18:00 dark)'
+    LIGHT_OPTION='>> Always light'
+    DARK_OPTION='>> Always dark'
+    ACTIVE_SUFFIX=' ✓ Current'
 fi
+case "$CURRENT_POLICY" in
+    auto) AUTO_OPTION+="$ACTIVE_SUFFIX" ;;
+    light) LIGHT_OPTION+="$ACTIVE_SUFFIX" ;;
+    dark) DARK_OPTION+="$ACTIVE_SUFFIX" ;;
+esac
 
 # 颜色 Index Toggle 
 if [ "$CURRENT_INDEX_MODE" == "random" ]; then
@@ -96,7 +102,9 @@ scheme-content"
 fi
 
 # 合并选项
-OPTIONS="${MODE_OPTION}
+OPTIONS="${AUTO_OPTION}
+${LIGHT_OPTION}
+${DARK_OPTION}
 ${INDEX_OPTION}
 ${REGEN_OPTION}
 --------------------
@@ -107,7 +115,7 @@ if ! command -v fuzzel &>/dev/null; then
     notify-send -u critical "Matugen" "缺少依赖: fuzzel，请检查是否安装"
     exit 1
 fi
-SELECTED_LINE=$(echo "$OPTIONS" | fuzzel -d --prompt="$PROMPT_TEXT" --lines=14)
+SELECTED_LINE=$(echo "$OPTIONS" | fuzzel -d --prompt="$PROMPT_TEXT" --lines=16)
 FUZZEL_EXIT=$?
 
 # fuzzel 退出码: 实测无 Wayland 显示等启动失败与用户取消 (Esc) 都返回 1,
@@ -126,13 +134,15 @@ if [[ "$SELECTED_LINE" == *"----"* ]]; then
 fi
 
 # --- 5. 提取真实参数 ---
+case "$SELECTED_LINE" in
+    "$AUTO_OPTION") exec "$SCRIPTS_DIR/gtk-theme-by-time.sh" auto ;;
+    "$LIGHT_OPTION") exec "$SCRIPTS_DIR/gtk-theme-by-time.sh" light ;;
+    "$DARK_OPTION") exec "$SCRIPTS_DIR/gtk-theme-by-time.sh" dark ;;
+esac
+
 # 通过字符串匹配识别控制选项
 if [[ "$SELECTED_LINE" == *">>"* ]]; then
-    if [[ "$SELECTED_LINE" == *"亮色"* ]] || [[ "$SELECTED_LINE" == *"Light"* ]]; then
-        REAL_VALUE="light"
-    elif [[ "$SELECTED_LINE" == *"暗色"* ]] || [[ "$SELECTED_LINE" == *"Dark"* ]]; then
-        REAL_VALUE="dark"
-    elif [[ "$SELECTED_LINE" == *"第一"* ]] || [[ "$SELECTED_LINE" == *"First"* ]]; then
+    if [[ "$SELECTED_LINE" == *"第一"* ]] || [[ "$SELECTED_LINE" == *"First"* ]]; then
         REAL_VALUE="0"
     elif [[ "$SELECTED_LINE" == *"随机"* ]] || [[ "$SELECTED_LINE" == *"Random"* ]]; then
         REAL_VALUE="random"
@@ -159,8 +169,7 @@ write_state() {
 
 if [ -n "$REAL_VALUE" ]; then
 
-    # 共享写锁: 串行化状态文件写入 (锁文件与 matugen-update 锁目录分离,
-    # 不与它的 mkdir+PID 锁互斥; 仅保护本脚本写的三个状态文件)。
+    # 串行化配色策略和主色索引的写入。
     STATE_LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/matugen-strategy-write-${UID:-$(id -u)}.lock"
     exec 8>"$STATE_LOCK_FILE"
     flock 8
@@ -169,9 +178,6 @@ if [ -n "$REAL_VALUE" ]; then
     if [[ "$REAL_VALUE" == "regenerate" ]]; then
         # 仅触发更新，不修改任何文件状态
         if [ "$IS_CN" = true ]; then NOTIFY_MSG="正在重新生成颜色..."; else NOTIFY_MSG="Regenerating colors..."; fi
-    elif [[ "$REAL_VALUE" == "dark" ]] || [[ "$REAL_VALUE" == "light" ]]; then
-        write_state "$MODE_FILE" "$REAL_VALUE"
-        if [ "$IS_CN" = true ]; then NOTIFY_MSG="已切换为: $REAL_VALUE"; else NOTIFY_MSG="Mode updated to: $REAL_VALUE"; fi
     elif [[ "$REAL_VALUE" == "0" ]] || [[ "$REAL_VALUE" == "random" ]]; then
         write_state "$INDEX_MODE_FILE" "$REAL_VALUE"
         if [ "$IS_CN" = true ]; then NOTIFY_MSG="颜色模式更新为: $REAL_VALUE"; else NOTIFY_MSG="Color strategy updated to: $REAL_VALUE"; fi

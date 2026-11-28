@@ -71,7 +71,7 @@ if $ENABLE_UNITS; then
         if grep -Fxq '[Install]' "$unit_file"; then
             units_to_enable+=("$unit")
         elif (( ${#REQUESTED_UNITS[@]} )); then
-            echo "错误: $unit 是静态单元。定时任务请启用对应的 .timer。" >&2
+            echo "错误: $unit 是静态单元，无法通过 --enable-units 启用。" >&2
             exit 1
         fi
     done
@@ -89,7 +89,7 @@ fi
 prune_retired_links() {
     local path link destination
     for path in .config/fish/completions/opencode.fish .config/zsh/completions/_opencode \
-                .config/niri/scripts/auto-update-cache.sh; do
+                .config/niri/scripts/auto-update-cache.sh .config/gtk-3.0/gtk.css .config/gtk-4.0/gtk.css; do
         link="$HOME/$path"
         [[ -L "$link" && ! -e "$link" ]] || continue
         destination=$(readlink -- "$link")
@@ -103,12 +103,30 @@ prune_retired_links() {
     done
 }
 
+prune_legacy_niri_enable_links() {
+    local wants unit link
+    wants="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/graphical-session.target.wants"
+    [[ -d "$wants" && ! -L "$wants" ]] || return 0
+    # 旧版 Stow 可能曾折叠父目录。只移除用户目录的启用链接。
+    [[ "$(realpath -e -- "$wants")" != "$(realpath -e -- "$DOTFILES_DIR")/"* ]] || return 0
+    for unit in gtk-theme-by-time.timer wallpaper-theme.service; do
+        link="$wants/$unit"
+        [[ -L "$link" && "$link" -ef "$package/.config/systemd/user/$unit" ]] || continue
+        if $DRY_RUN; then
+            echo "[dry-run] 清理 Niri 单元的旧启用链接 $link"
+        else
+            rm -- "$link"
+        fi
+    done
+}
+
 stow_args=(--no-folding -d "$DOTFILES_DIR" -t "$HOME")
 if $DRY_RUN; then
     if command -v stow >/dev/null; then
         stow --simulate --verbose "${stow_args[@]}" home
     fi
     prune_retired_links
+    prune_legacy_niri_enable_links
     for unit in "${units_to_enable[@]}"; do
         echo "[dry-run] systemctl --user enable --now $unit"
     done
@@ -120,6 +138,7 @@ if ! stow "${stow_args[@]}" home; then
     exit 1
 fi
 prune_retired_links
+prune_legacy_niri_enable_links
 
 # 旧版 Stow 可能把整个目录链接进仓库。原地保留旧链接和其中的本地数据。
 folded_dir=
@@ -179,5 +198,7 @@ fi
 if (( ${#units_to_enable[@]} )); then
     systemctl --user daemon-reload
     systemctl --user enable --now "${units_to_enable[@]}"
+elif systemctl --user show-environment >/dev/null 2>&1; then
+    systemctl --user daemon-reload
 fi
 echo '配置部署完成。软件包按需使用 ~/dotfiles/bootstrap.sh 安装。'

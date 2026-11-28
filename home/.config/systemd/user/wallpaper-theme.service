@@ -1,10 +1,13 @@
 [Unit]
 Description=壁纸主题常驻更新守护（matugen 产物刷新）
-After=graphical-session.target
-PartOf=graphical-session.target
+Requisite=niri.service
+After=niri.service graphical-session.target
+PartOf=niri.service graphical-session.target
+ConditionEnvironment=XDG_CURRENT_DESKTOP=niri
 
 [Service]
 Type=exec
+Environment=DCONF_PROFILE=%h/.config/niri/dconf-profile
 ExecStart=%h/.config/scripts/wallpaper-theme-daemon.sh
 Restart=on-failure
 RestartSec=2
@@ -18,6 +21,3 @@ KillMode=mixed
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=wallpaper-theme
-
-[Install]
-WantedBy=graphical-session.target

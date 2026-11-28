@@ -1,74 +1,57 @@
 #!/usr/bin/env bash
-#
-# gtk-theme-by-time.sh — 按本地时钟切换 GTK 明暗主题 (18:00-07:00 为暗)。
-#
-# 功能: 通过 gsettings 切换 color-scheme/gtk-theme，并保护 Matugen 生成的
-#   Adwaita-Matugen-* 图标主题。
-# 依赖: gsettings、pgrep；GTK3 Adwaita 主题可选 (缺失时回退 Breeze)。
-# 调用方: gtk-theme-by-time.timer (每天 07:00/18:00)。
-# 说明: 有意用 gsettings 而非改 Stow 管理的 settings.ini，不碰仓库与 KDE/Qt 配置；
-#   gtk-theme 由本脚本独占管理 (matugen-update.sh 只生成 CSS 颜色, 不写 gtk-theme)。
-#
-# Switch GTK/GNOME appearance by local wall clock.
+# Apply Niri's appearance and queue a recolor of the current wallpaper.
+# With auto/light/dark, also save that policy for future logins and timer runs.
 set -Eeuo pipefail
 
-# GTK theme scheduling belongs to the Niri session. KDE owns its own GTK
-# appearance policy; do not overwrite it when the lingered user manager remains.
-if ! pgrep -u "${UID:-$(id -u)}" -x niri >/dev/null 2>&1; then
-    printf 'Niri is not running; leave the current GTK theme unchanged.\n'
+if (( $# > 1 )) || [[ ${1:-apply} != @(apply|auto|light|dark) ]]; then
+    printf 'Usage: %s [auto|light|dark]\n' "$0" >&2
+    exit 2
+fi
+if [[ ${XDG_CURRENT_DESKTOP:-} != niri ]] || ! pgrep -u "$UID" -x niri >/dev/null; then
+    printf '%s\n' 'Niri appearance only applies in the Niri session.'
     exit 0
 fi
 
-hour=$(date +%H)
-hour=$((10#$hour))
+scripts_dir=${BASH_SOURCE[0]%/*}
+# shellcheck source=home/.config/scripts/niri-appearance-mode.sh
+source "$scripts_dir/niri-appearance-mode.sh"
 
-# Adwaita icons are installed by default. The GTK3 Adwaita port is optional;
-# use it when present and keep a valid Breeze fallback until it is installed.
-if [[ -d /usr/share/themes/adw-gtk3 ]]; then
-    GTK_LIGHT_THEME=adw-gtk3
-    GTK_DARK_THEME=adw-gtk3-dark
-else
-    GTK_LIGHT_THEME=Breeze
-    GTK_DARK_THEME=Breeze-Dark
+export DCONF_PROFILE="$HOME/.config/niri/dconf-profile"
+if [[ ! -r "$DCONF_PROFILE" ]]; then
+    printf 'Missing Niri dconf profile: %s\n' "$DCONF_PROFILE" >&2
+    exit 1
 fi
 
-if (( hour >= 18 || hour < 7 )); then
-    mode=dark
-    color_scheme=prefer-dark
-    gtk_theme="$GTK_DARK_THEME"
-else
-    mode=light
-    color_scheme=prefer-light
-    gtk_theme="$GTK_LIGHT_THEME"
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
+exec {lock_fd}>"$runtime_dir/niri-appearance.lock"
+flock "$lock_fd"
+
+policy=${1:-apply}
+if [[ "$policy" != apply ]]; then
+    policy_file=$(niri_appearance_policy_file)
+    mkdir -p -- "${policy_file%/*}"
+    pending=$(mktemp -- "$policy_file.XXXXXXXX")
+    trap 'rm -f -- "$pending"' EXIT
+    printf '%s\n' "$policy" > "$pending"
+    mv -Tf -- "$pending" "$policy_file"
+    trap - EXIT
 fi
 
-# 可写性检查: `gsettings writable` 无论可写与否退出码都是 0, 必须看输出文本;
-# 不可写 (schema 缺失等) 时直接退出, 避免后面的 `set` 在 set -e 下裸崩。
-for key in color-scheme gtk-theme; do
-    if [[ "$(gsettings writable org.gnome.desktop.interface "$key")" != "true" ]]; then
-        printf 'gsettings key %s not writable; abort.\n' "$key" >&2
-        exit 1
-    fi
-done
-
-# 幂等写入: 已是目标值则跳过。
-changed=false
-gset_if_changed() {
-    local key="$1" value="$2" current
-    current=$(gsettings get org.gnome.desktop.interface "$key" | tr -d "'")
-    if [[ "$current" != "$value" ]]; then
-        gsettings set org.gnome.desktop.interface "$key" "$value"
-        changed=true
-    fi
-}
-
-gset_if_changed color-scheme "$color_scheme"
-gset_if_changed gtk-theme "$gtk_theme"
-# Keep Matugen's completed Adwaita-derived icon theme across the day/night
-# GTK switch. Fall back to plain Adwaita before the first color generation.
-current_icon_theme=$(gsettings get org.gnome.desktop.interface icon-theme | tr -d "'")
-if [[ "$current_icon_theme" != Adwaita-Matugen-* ]]; then
-    gsettings set org.gnome.desktop.interface icon-theme Adwaita
-    changed=true
+mode=$(niri_appearance_mode)
+gtk_theme=''
+if [[ -d /usr/share/themes/adw-gtk3 && -d /usr/share/themes/adw-gtk3-dark ]]; then
+    gtk_theme=adw-gtk3
+    [[ "$mode" != dark ]] || gtk_theme=adw-gtk3-dark
+elif [[ -d /usr/share/themes/Breeze && -d /usr/share/themes/Breeze-Dark ]]; then
+    gtk_theme=Breeze
+    [[ "$mode" != dark ]] || gtk_theme=Breeze-Dark
 fi
-printf 'GTK theme: %s (mode=%s, hour=%02d, changed=%s)\n' "$gtk_theme" "$mode" "$hour" "$changed"
+
+# Save explicit Niri values even when the inherited Plasma value already matches.
+schema=org.gnome.desktop.interface
+gsettings set "$schema" color-scheme "prefer-$mode"
+if [[ -n "$gtk_theme" ]]; then
+    gsettings set "$schema" gtk-theme "$gtk_theme"
+fi
+"$scripts_dir/wallpaper-post-command.sh" --appearance
+printf 'Niri appearance: policy=%s, mode=%s\n' "$(niri_appearance_policy)" "$mode"

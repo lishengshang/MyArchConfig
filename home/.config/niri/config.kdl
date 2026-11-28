@@ -158,9 +158,8 @@ spawn-sh-at-startup "for i in $(seq 1 30); do awww query >/dev/null 2>&1 && brea
 // 询问管理员权限功能（身份验证）
 spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
 
-// 屏幕分享、录屏相关的环境设置,如果屏幕分享出异常的话可以开启
-spawn-sh-at-startup "dbus-update-activation-environment --systemd WAYLAND_DISPLAY NIRI_SOCKET XDG_CURRENT_DESKTOP=niri & /usr/lib/xdg-desktop-portal-gnome"
 // Niri 专用 user services：不再全局 enable，避免切到 KDE 后继续运行。
+// Portal 由 D-Bus 激活，GNOME Settings 后端使用 Niri 的独立 dconf 配置。
 spawn-at-startup "~/.config/niri/scripts/niri-session-services.sh"
 
 // GNOME tracker修复
