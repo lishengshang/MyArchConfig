@@ -46,12 +46,12 @@ fi
 
 # 标记当前选择，自动模式继续跟随时间。
 if [ "$IS_CN" = true ]; then
-    AUTO_OPTION='>> 自动跟随时间（07:00 浅色 / 18:00 深色）'
+    AUTO_OPTION='>> 自动跟随时间'
     LIGHT_OPTION='>> 固定浅色'
     DARK_OPTION='>> 固定深色'
     ACTIVE_SUFFIX=' ✓ 当前'
 else
-    AUTO_OPTION='>> Automatic (07:00 light / 18:00 dark)'
+    AUTO_OPTION='>> Automatic'
     LIGHT_OPTION='>> Always light'
     DARK_OPTION='>> Always dark'
     ACTIVE_SUFFIX=' ✓ Current'

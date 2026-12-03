@@ -2,6 +2,24 @@
 reload_apps = false
 
 # matugen-update.sh supplies a dark palette independently of Niri's mode.
+[templates.waybar]
+input_path = '~/.config/matugen/templates/colors.css'
+output_path = '~/.config/waybar/colors.css'
+post_hook = '~/.config/scripts/waybar-reload-colors.sh'
+
+[templates.fuzzel]
+input_path = '~/.config/matugen/templates/fuzzel.ini'
+output_path = '~/.config/fuzzel/colors.ini'
+
+[templates.mako]
+input_path = '~/.config/matugen/templates/mako-colors.conf'
+output_path = '~/.config/mako/colors.conf'
+post_hook = 'makoctl reload &>/dev/null &'
+
+[templates.niri]
+input_path = '~/.config/matugen/templates/niri-colors.kdl'
+output_path = '~/.config/niri/colors.kdl'
+
 [templates.starship]
 input_path  = '~/.config/matugen/templates/starship-colors.toml'
 output_path = '~/.config/starship/colors.toml'

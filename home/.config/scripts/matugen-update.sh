@@ -10,6 +10,8 @@ set -euo pipefail
 CACHE_DIR="$HOME/.cache/matugen-strategy"
 UPDATE_CACHE_DIR="$HOME/.cache/matugen-update"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/matugen"
+SESSION_CONFIG="$CONFIG_DIR/config.toml"
+WALLPAPER_CONFIG="$CONFIG_DIR/wallpaper.toml"
 
 show_help() {
     cat <<'EOF'
@@ -132,7 +134,11 @@ if [[ ":${desktop,,}:" == *:niri:* || ( -z "$desktop" && -n "${NIRI_SOCKET:-}" )
     MODE=$(niri_appearance_mode)
 fi
 INDEX_MODE=$(read_setting "$CACHE_DIR/index_mode" 0)
-SETTINGS_KEY=$(hash_values "$STRATEGY" "$MODE" "$INDEX_MODE")
+if [[ "$CACHE_ONLY" == false ]]; then
+    SESSION_CONFIG_HASH=$(sha256sum < "$SESSION_CONFIG")
+    WALLPAPER_CONFIG_HASH=$(sha256sum < "$WALLPAPER_CONFIG")
+    SETTINGS_KEY=$(hash_values "$STRATEGY" "$MODE" "$INDEX_MODE" "$SESSION_CONFIG_HASH" "$WALLPAPER_CONFIG_HASH")
+fi
 
 # 纳秒级 mtime/ctime 和 inode 可区分同路径替换及同尺寸覆写。
 WALL_SIGNATURE=$(stat -Lc '%d:%i:%s:%y:%z' -- "$WALLPAPER")
@@ -283,8 +289,9 @@ fi
 
 # 去掉壁纸路径等元数据，同时计入桌面和 Fcitx5 两套主题渲染所需的颜色。
 PALETTE_HASH=$(jq -cS '{colors, base16}' "$PALETTE_FILE" | sha256sum | cut -d ' ' -f1)
-FINGERPRINT=$(hash_values "$MODE" "$PALETTE_HASH")
-WALLPAPER_FINGERPRINT=$(jq -cS '.colors | map_values(.dark)' "$PALETTE_FILE" | sha256sum | cut -d ' ' -f1)
+FINGERPRINT=$(hash_values "$MODE" "$PALETTE_HASH" "$SESSION_CONFIG_HASH")
+DARK_PALETTE_HASH=$(jq -cS '.colors | map_values(.dark)' "$PALETTE_FILE" | sha256sum | cut -d ' ' -f1)
+WALLPAPER_FINGERPRINT=$(hash_values "$DARK_PALETTE_HASH" "$WALLPAPER_CONFIG_HASH")
 SOURCE_COLOR=$(jq -r '.colors.source_color.default.color' "$PALETTE_FILE")
 if [[ -e "$INCOMPLETE_FILE" ]]; then
     LAST_FINGERPRINT=""
@@ -296,7 +303,7 @@ if [[ "$FORCE_UPDATE" == true || "$FINGERPRINT" != "$LAST_FINGERPRINT" ||
     touch -- "$INCOMPLETE_FILE"
 fi
 if [[ "$FORCE_UPDATE" == true || "$FINGERPRINT" != "$LAST_FINGERPRINT" ]]; then
-    matugen json "$PALETTE_FILE" -t "$STRATEGY" -m "$MODE" ||
+    matugen json "$PALETTE_FILE" --config "$SESSION_CONFIG" -t "$STRATEGY" -m "$MODE" ||
         fail "主题生成失败，状态未更新。"
     FCITX_UPDATE="$HOME/.config/matugen/scripts/matugen-fcitx5.sh"
     if [[ -x "$FCITX_UPDATE" ]]; then
@@ -311,7 +318,7 @@ if [[ "$FORCE_UPDATE" == true || "$WALLPAPER_FINGERPRINT" != "$LAST_WALLPAPER_FI
     dark_palette="$WORK_DIR/dark-palette.json"
     jq '(.colors, .base16) |= map_values(.default = .dark) |
         .mode = "dark" | .is_dark_mode = true' "$PALETTE_FILE" > "$dark_palette"
-    matugen json "$dark_palette" --config "$CONFIG_DIR/wallpaper.toml" -t "$STRATEGY" -m dark ||
+    matugen json "$dark_palette" --config "$WALLPAPER_CONFIG" -t "$STRATEGY" -m dark ||
         fail "壁纸配色生成失败，状态未更新。"
 fi
 

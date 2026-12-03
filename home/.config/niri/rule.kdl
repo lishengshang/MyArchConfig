@@ -73,16 +73,6 @@ window-rule{
 // 	default-floating-position x=50 y=100 relative-to="top"
 // }
 
-// yesplaymusic音乐的配置浮窗
-window-rule {
-    match app-id="yesplaymusic"
-    open-floating true
-    min-width 1280
-    max-width 1280
-    min-height 800
-    max-height 800
-}
-
 // mpv浮窗配置
 window-rule {
     match app-id="mpv"

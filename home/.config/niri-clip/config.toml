@@ -5,7 +5,9 @@ max_items = 750
 preview_width = 100
 min_store_length = 1
 enable_image_preview = true
-ignore_regex = "(?i)password|secret|token|otp|auth"
+ignore_regex = "(?i)password|secret|token[\"\\x27]?[ \\t]*[:=]|otp|auth|\\bbearer[ \\t]+[A-Za-z0-9._~+/-]+=*"
 pinned_on_top = true
 tui_backend = "auto"      # auto | fzf | fuzzel
 enable_preview = true
+
+capture_x11 = true

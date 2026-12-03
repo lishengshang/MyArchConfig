@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=imv
+GenericName=Image viewer
+Comment=Fast Image Viewer
+Exec=imv-dir %F
+Icon=image-x-generic
+NoDisplay=true
+Terminal=false
+Categories=Graphics;2DGraphics;Viewer;
+MimeType=image/x-farbfeld;image/tiff;image/tiff-fx;image/png;image/x-png;image/jpeg;image/jpg;image/pjpeg;image/svg+xml;image/gif;image/bmp;image/x-bmp;image/heif;image/avif;image/jxl;image/webp;image/qoi;
+Keywords=photo;picture;
