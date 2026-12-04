@@ -107,6 +107,10 @@ Niri 登录时将上次的非空窗口布局存为 `${XDG_DATA_HOME:-$HOME/.loca
 
 首次登录使用仓库自带的 Waybar 配色。Matugen 生成 `~/.config/waybar/colors.css` 后，状态栏自动切换为壁纸配色。Ghostty 和 Kitty 首次启动使用各自的内置配色，重新加载配置后读取生成的主题。在 Ghostty 中按 `Ctrl+Shift+R` 重载。
 
+**Niri 日夜外观。** GTK 和输入法默认 07:00 浅色、18:00 深色。按 `Mod+Alt+T` 可选「自动跟随时间」「固定浅色」或「固定深色」。固定模式会跨登录保留，旧 Matugen 手动明暗设置也会保留到首次重新选择。Waybar、Fuzzel、Mako、Niri 装饰及终端继续从当前壁纸生成深色配色。新版 VS Code 配置种子使用 Dark Modern，已有本地设置由 VS Code 管理。
+
+已有部署更新后，重新登录一次 Niri，让合成器和 Portal 使用独立的 dconf 配置。Plasma 继续管理自己的主题。部署只清理仓库旧版创建的 GTK 样式链接，已有的本机自定义 GTK CSS 仍由 GTK 读取。
+
 ## 迁移旧部署
 
 **Stow 目录软链。** 旧部署可能把整个 `~/.config` 或应用目录链接到 `home/`。普通部署会保留已有目录链接，并提示跳过自动主题生成。先备份折叠目录中的本地文件，特别是编辑器设置、Waypaper 配置和 Git 忽略的文件。
@@ -139,6 +143,7 @@ stow --simulate --verbose --no-folding --restow -d "$PWD" -t "$HOME" home
 | Neovim 离线启动与重试 | `tests/nvim/startup.sh` | Neovim、util-linux 的 `script` |
 | 登录服务故障、会话快照与手动恢复 | `tests/niri/session.sh` | Bash、jq、flock，服务和窗口查询使用替身 |
 | Niri 快捷键菜单和 Stow 链接 | `tests/niri/hotkeys.sh` | Bash、awk、jq |
+| Niri 日夜边界、手动模式和 KDE 防护 | `tests/config/niri-appearance.sh` | Bash、flock，使用模拟时钟和 GSettings |
 | Waybar 更新缓存与重试 | `python3 tests/waybar/updates.py` | Python、Bash、jq、flock，包管理器使用替身 |
 | Mako 复制通知 | `tests/mako/copy.sh` | jq，使用模拟通知和剪贴板 |
 | 首次配色、Waybar 热重载和主题模板 | `python3 tests/config/theme.py` | Matugen、Fuzzel、Ghostty、Kitty、Python 3.11+ |

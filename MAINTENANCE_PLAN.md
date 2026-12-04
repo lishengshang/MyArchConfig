@@ -149,6 +149,28 @@ Omarchy 把展开按钮和托盘放在同一个抽屉里，可参考它的交互
 
 ~~[x] P20-1 将 VS Code 的 Zsh 提示符填充换成空格，保留内存和时间右对齐。~~ — Codex Desktop / starship-vscode-fill，2026-11-28。已验证调色板重新生成，以及三种宽度、两种退出状态下的提示符对齐。Kitty 和 Ghostty 的 Zsh 提示符仍使用共享配置。
 
+## P21 Niri 日夜外观（2026-11-28）
+
+~~[x] P21-1 统一 Niri 的登录、定时和手动外观切换，桌面跟随明暗，编辑器和终端保持深色，Plasma 独立管理外观。~~ — Codex Desktop / niri-appearance，2026-11-28。通过 Niri 日夜边界与菜单、Matugen 明暗渲染与壁纸队列、Stow 迁移、Niri 配置及 systemd 单元检查。独立 D-Bus 验证了 Niri 写入与默认 dconf 隔离。实机已迁移链接，执行了深色同步并确认下一次触发为 07:00；新 Portal 环境将随下次登录 Niri 生效。
+
+~~[x] P21-2 Waybar、Fuzzel、Mako 和 Niri 配色恢复使用 Matugen 深色。~~ — Codex Desktop / niri-appearance，2026-11-28。四项继续随壁纸取色，日夜切换不改写配色。Matugen 模板、壁纸队列、同图缓存迁移和明暗回归通过。实机白天已重新生成深色配色，Waybar 重启，Mako 和 Niri 重读配置，Fuzzel 校验通过。
+
+~~[x] P21-3 精简 Matugen 菜单的自动模式文案。~~ — Codex Desktop / niri-appearance，2026-11-28。验证中英文菜单文案、Bash 语法和日夜外观回归。
+
+## P22 YesPlayMusic 窗口布局（2026-11-28）
+
+~~[x] P22-1 取消 YesPlayMusic 的默认浮动，恢复平铺布局。~~ — Codex Desktop / yesplaymusic-tiling，2026-11-28。移除浮窗规则及其中的 1280×800 固定尺寸。`niri validate` 通过，实机日志确认已重读配置。
+
+~~[x] P22-2 卸载 YesPlayMusic，清理程序残留并同步外部包快照。~~ — Codex Desktop / yesplaymusic-uninstall，2026-11-28。已移除程序、两代应用数据与缓存、paru 构建目录、系统崩溃转储及 Niri 会话记录。`pacman -Q`、Niri IPC、`niri validate` 和残留路径检查通过，外部包快照仅移除该应用。
+
+## P23 imv 图片查看（2026-11-28）
+
+~~[x] P23-1 为 imv 补充图标，双击单张图片后可浏览同目录。~~ — Codex Desktop / imv-desktop，2026-11-28。同名用户启动项采用 `image-x-generic` 和 `imv-dir %F`。桌面文件校验、Stow 部署和 GTK 图标查找通过。实机按默认关联打开三张临时图片中的第二张，验证向前、向后翻页。
+
+## P24 发布前维护（2026-12-04）
+
+~~[x] P24-1 收录 Niri 日夜外观回归与部署说明，核对外部包快照和发布前检查。~~ — Codex Desktop / dotfiles-release，2026-12-04。将日夜外观测试接入 CI，验证 Matugen 配色、会话启动和旧部署迁移，并核对 YesPlayMusic 已从系统和外部包快照移除。脚本与配置静态检查、Stow 和软件包回归、桌面和 Shell 回归、Niri 与 18 个 systemd 用户单元校验均通过。桌面回归使用隔离环境。
+
 ## 使用约定
 
 ### 任务状态
