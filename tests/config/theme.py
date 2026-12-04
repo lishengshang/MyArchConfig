@@ -36,7 +36,11 @@ def terminal_colors(env):
 
 
 def main():
-    settings = tomllib.loads((PACKAGE / ".config/matugen/config.toml").read_text())
+    matugen_dir = PACKAGE / ".config/matugen"
+    configs = [tomllib.loads((matugen_dir / name).read_text()) for name in ("config.toml", "wallpaper.toml")]
+    fixed_dark = {"waybar", "fuzzel", "mako", "niri"}
+    assert fixed_dark <= configs[1]["templates"].keys()
+    assert not fixed_dark.intersection(configs[0]["templates"])
     with tempfile.TemporaryDirectory() as directory:
         home = Path(directory)
         config = home / ".config"
@@ -71,20 +75,21 @@ def main():
         assert used <= defined, used - defined
         initial_inode = stylesheet.stat().st_ino
 
-        cfg = ["[config]", "reload_apps = false"]
         outputs = []
-        for name, template in settings["templates"].items():
-            source = PACKAGE / home_path(template["input_path"])
-            target = home / home_path(template["output_path"])
-            target.parent.mkdir(parents=True, exist_ok=True)
-            cfg.extend([f"[templates.{json.dumps(name)}]",
-                        f"input_path = {json.dumps(str(source))}",
-                        f"output_path = {json.dumps(str(target))}"])
-            outputs.append(target)
-        sandbox_config = home / "matugen.toml"
-        sandbox_config.write_text("\n".join(cfg) + "\n")
-        subprocess.run(["matugen", "--config", sandbox_config, "color", "hex", "#655988"],
-                       env=env, check=True, stdout=subprocess.DEVNULL)
+        for settings in configs:
+            cfg = ["[config]", "reload_apps = false"]
+            for name, template in settings["templates"].items():
+                source = PACKAGE / home_path(template["input_path"])
+                target = home / home_path(template["output_path"])
+                target.parent.mkdir(parents=True, exist_ok=True)
+                cfg.extend([f"[templates.{json.dumps(name)}]",
+                            f"input_path = {json.dumps(str(source))}",
+                            f"output_path = {json.dumps(str(target))}"])
+                outputs.append(target)
+            sandbox_config = home / "matugen.toml"
+            sandbox_config.write_text("\n".join(cfg) + "\n")
+            subprocess.run(["matugen", "--config", sandbox_config, "color", "hex", "#655988"],
+                           env=env, check=True, stdout=subprocess.DEVNULL)
         for path in outputs:
             assert path.stat().st_size > 0, path
         subprocess.run([reload_colors], env=env, check=True)

@@ -44,6 +44,7 @@ jobs:
         run: |
           tests/niri/session.sh
           tests/niri/hotkeys.sh
+          tests/config/niri-appearance.sh
           python3 tests/waybar/updates.py
           python3 tests/waybar/cava.py
           python3 tests/waybar/menus.py

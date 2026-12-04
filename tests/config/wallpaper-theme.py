@@ -67,10 +67,31 @@ def check_render(home):
     config_path.write_text(
         """[config]
 reload_apps = false
+[templates.swayosd]
+input_path = '~/.config/matugen/templates/colors.css'
+output_path = '~/.config/swayosd/colors.css'
+"""
+    )
+    wallpaper_config = config_path.parent / "wallpaper.toml"
+    wallpaper_config.write_text(
+        """[config]
+reload_apps = false
 [templates.waybar]
 input_path = '~/.config/matugen/templates/colors.css'
 output_path = '~/.config/waybar/colors.css'
 post_hook = 'bash ~/.config/scripts/waybar-reload-colors.sh'
+[templates.fuzzel]
+input_path = '~/.config/matugen/templates/fuzzel.ini'
+output_path = '~/.config/fuzzel/colors.ini'
+[templates.mako]
+input_path = '~/.config/matugen/templates/mako-colors.conf'
+output_path = '~/.config/mako/colors.conf'
+[templates.niri]
+input_path = '~/.config/matugen/templates/niri-colors.kdl'
+output_path = '~/.config/niri/colors.kdl'
+[templates.ghostty]
+input_path = '~/.config/matugen/templates/ghostty-colors.conf'
+output_path = '~/.config/ghostty/themes/Matugen'
 """
     )
     waybar = config / "waybar"
@@ -87,10 +108,14 @@ post_hook = 'bash ~/.config/scripts/waybar-reload-colors.sh'
         image|json) printf '%s\n' "$argument" >>"$HOME/matugen-calls"; break ;;
     esac
 done
+if [ "${MATUGEN_TEST_MANUAL:-}" = 1 ] && [ "${1:-}" = image ]; then
+    set -- "$@" --source-color-index 1
+fi
 exec "$REAL_MATUGEN" "$@"
 """,
     )
     executable(home / "bin/notify-send", "exit 0")
+    executable(home / "bin/date", "echo 22")
     executable(
         home / "bin/busctl",
         r"""case " $* " in
@@ -122,6 +147,18 @@ esac
     dark = output / "Matugen-Dark/theme.conf"
     matugen_calls = home / "matugen-calls"
     reloads = home / "fcitx-reloads"
+    terminal = config / "ghostty/themes/Matugen"
+    swayosd = config / "swayosd/colors.css"
+    dark_outputs = [colors, style, terminal, config / "fuzzel/colors.ini", config / "mako/colors.conf",
+                    config / "niri/colors.kdl"]
+
+    def dark_snapshot():
+        return [(path.stat().st_mtime_ns, path.read_bytes()) for path in dark_outputs]
+
+    run(env, update, "--appearance")
+    assert not (state / "palettes").exists()
+    run({**env, "XDG_CURRENT_DESKTOP": "KDE"}, update, image)
+    assert not colors.exists() and not terminal.exists()
 
     run(env, update, "--cache-only", image)
     assert len(list((state / "palettes").glob("*.json"))) == 1
@@ -162,13 +199,27 @@ esac
     assert colors.read_text() == replacement
     assert len(reloads.read_text().splitlines()) == 3
 
-    (state / "mode").write_text("light\n")
-    run(env, update, image)
-    light_colors = colors.read_text()
-    assert light_colors != replacement
+    executable(home / "bin/date", "echo 12")
+    dark_before = dark_snapshot()
+    swayosd_dark = swayosd.read_text()
+    run(env, update, "--appearance", image)
+    assert swayosd.read_text() != swayosd_dark
     assert "Theme=Matugen-Light" in profile.read_text().splitlines()
     assert "UseDarkTheme=False" in profile.read_text().splitlines()
     assert len(reloads.read_text().splitlines()) == 4
+    assert dark_snapshot() == dark_before
+
+    # A changed template list should refresh the fixed outputs on an ordinary run.
+    with wallpaper_config.open("a") as config_file:
+        config_file.write("\n# Revised output layout\n")
+    colors.write_text("stale colors\n")
+    run(env, update, "--appearance", image)
+    assert colors.read_text() == replacement
+    assert style.read_text().startswith(replacement)
+    assert len(reloads.read_text().splitlines()) == 4
+    dark_before = dark_snapshot()
+    run(env, update, "--appearance", image)
+    assert dark_snapshot() == dark_before
 
     other_image = home / "another.ppm"
     wallpaper(other_image, "35ac38")
@@ -179,14 +230,42 @@ esac
     assert current.resolve() == image and last_applied.read_text().strip() == str(image)
     fail_reload.unlink()
     run(env, update, image)
-    assert colors.read_text() == light_colors
-    assert style.read_text().startswith(light_colors)
+    assert colors.read_text() == replacement
+    assert style.read_text().startswith(replacement)
     assert len(reloads.read_text().splitlines()) == 6
     assert not (home / "fcitx-remote-calls").exists()
 
+    striped = home / "striped.ppm"
+    stripes = ("ca242e", "0953ca", "35ac38", "8a2be2", "ffd355")
+    striped.write_bytes(b"P6\n100 100\n255\n" + b"".join(bytes.fromhex(color) * 2000 for color in stripes))
+    (state / "index_mode").write_text("random\n")
+    run(env, update, striped)
+    index_file = state / "current_index"
+    first_index = index_file.read_text()
+    run(env, update, striped)
+    current_index = index_file.read_text()
+    assert current_index != first_index
 
-def wait_for_calls(log, expected):
-    deadline = time.monotonic() + 12
+    terminal_before = (terminal.stat().st_mtime_ns, terminal.read_bytes())
+    executable(home / "bin/date", "echo 22")
+    run(env, update, "--appearance", striped)
+    assert index_file.read_text() == current_index
+    assert (terminal.stat().st_mtime_ns, terminal.read_bytes()) == terminal_before
+
+    run({**env, "MATUGEN_TEST_MANUAL": "1"}, update, "-n", striped)
+    assert not index_file.exists()
+    terminal_before = (terminal.stat().st_mtime_ns, terminal.read_bytes())
+    executable(home / "bin/date", "echo 12")
+    run(env, update, "--appearance", striped)
+    assert not index_file.exists()
+    assert (terminal.stat().st_mtime_ns, terminal.read_bytes()) == terminal_before
+    terminal.unlink()
+    run(env, update, "--appearance", "-f", striped)
+    assert terminal.read_bytes() == terminal_before[1]
+
+
+def wait_for_calls(log, expected, timeout=12):
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if log.exists():
             calls = log.read_text().splitlines()
@@ -209,8 +288,11 @@ def check_requests(home):
     executable(home / "bin/pgrep", 'test "$3" = "-x" && test "$4" = niri')
     executable(
         scripts / "matugen-update.sh",
-        r"""printf '%s|%s\n' "$1" "$2" >>"$HOME/updates"
+        r"""printf '%s|%s\n' "${1:-}" "${2:-}" >>"$HOME/updates"
 while [ -e "$HOME/hold" ]; do sleep 0.02; done
+if [ "${1:-}" = -f ] && [ -e "$HOME/fail-wallpaper" ]; then
+    exit 7
+fi
 if [ -e "$HOME/fail-once" ]; then
     rm -- "$HOME/fail-once"
     exit 7
@@ -222,6 +304,9 @@ fi
     def submit(image):
         waypaper.write_text(f"wallpaper = {image}\n")
         run(env, CONFIG / "scripts/wallpaper-post-command.sh", "--force")
+
+    def appearance():
+        run(env, CONFIG / "scripts/wallpaper-post-command.sh", "--appearance")
 
     hold = home / "hold"
     log = home / "updates"
@@ -238,6 +323,7 @@ fi
             wait_for_calls(log, expected)
             submit(images[1])
             submit(images[2])
+            appearance()
             hold.unlink()
             expected.append(f"-f|{images[2]}")
             wait_for_calls(log, expected)
@@ -251,6 +337,19 @@ fi
             expected.extend([f"-f|{images[0]}"] * 2)
             wait_for_calls(log, expected)
             wait_for_calls(blur_log, ["done"] * 4)
+
+            appearance()
+            expected.append("--appearance|")
+            wait_for_calls(log, expected)
+
+            (home / "fail-wallpaper").touch()
+            submit(images[2])
+            expected.append(f"-f|{images[2]}")
+            wait_for_calls(log, expected)
+            appearance()
+            expected.extend([f"-f|{images[2]}"] * 2 + ["--appearance|"])
+            wait_for_calls(log, expected, timeout=25)
+            wait_for_calls(blur_log, ["done"] * 5)
         finally:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
