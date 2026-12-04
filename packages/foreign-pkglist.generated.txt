@@ -27,5 +27,4 @@ wl-longshot-git
 workbuddy
 wps-office-cn
 wps-office-mui-zh-cn
-yesplaymusic
 zcode-bin
